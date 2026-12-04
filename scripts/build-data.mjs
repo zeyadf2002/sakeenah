@@ -1,0 +1,225 @@
+// يحوّل النصوص الخام في data-raw/ إلى ملفات خفيفة في public/data/ يقرأها التطبيق.
+// نص القرآن كما في المصدر، ما عدا: فصل البسملة عن الآية الأولى لعرضها كعنوان، وخمسة تصحيحات اتفق عليها
+// نص مجمع الملك فهد وquran.com: ألف مقصورة زائدة في «صاحبي» (يوسف 39 و41)، و«بعد ما» منفصلة
+// (البقرة 181 والأنفال 6 والرعد 37).
+// الأذكار: يفصل الصباح عن المساء ويصحح أخطاء طباعية معدودة، وكلها مكتوبة صراحة في قسمها.
+// npm run data:build
+import fs from 'node:fs';
+import path from 'node:path';
+import { normalizeArabic } from './normalize.mjs';
+
+const RAW = path.resolve('data-raw');
+const OUT = path.resolve('public/data');
+const readJson = (f) => {
+  const s = fs.readFileSync(path.join(RAW, f), 'utf8');
+  return JSON.parse(s.charCodeAt(0) === 0xfeff ? s.slice(1) : s); // بعض الملفات تبدأ بعلامة BOM
+};
+const write = (f, obj) => {
+  const p = path.join(OUT, f);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(obj));
+};
+const fail = (msg) => { throw new Error('فشل التحقق: ' + msg); };
+
+// ---------- القرآن ----------
+const quran = readJson('quran-uthmani.json').data.surahs;
+if (quran.length !== 114) fail('عدد السور ' + quran.length);
+const totalAyahs = quran.reduce((n, s) => n + s.ayahs.length, 0);
+if (totalAyahs !== 6236) fail('عدد الآيات ' + totalAyahs);
+
+// البسملة في بداية الآية الأولى (تأتي أحياناً بشدة على الباء في هذا النص)
+// مكتوبة برموز يونيكود صريحة لأن ترتيب الحركات (الشدة قبل الفتحة) يجب أن يطابق النص حرفاً بحرف:
+// "بسم الله الرحمن الرحيم " مع مسافة بعدها
+const BASMALA_PREFIX =
+  /^\uFEFF?\u0628\u0651?\u0650\u0633\u0652\u0645\u0650 \u0671\u0644\u0644\u0651\u064E\u0647\u0650 \u0671\u0644\u0631\u0651\u064E\u062D\u0652\u0645\u064E\u0670\u0646\u0650 \u0671\u0644\u0631\u0651\u064E\u062D\u0650\u064A\u0645\u0650 /;
+let stripped = 0;
+const index = [];
+const search = [];
+const juzStarts = [];
+// صاد فتحة ألف-مقصورة ألف-خنجرية ← صاد فتحة ألف-خنجرية
+const EXTRA_YA = ['\u0635\u064E\u0649\u0670', '\u0635\u064E\u0670'];
+// بعدَما ← بعدَ ما
+const BADA_MA = ['\u0628\u064E\u0639\u0652\u062F\u064E\u0645\u064E\u0627', '\u0628\u064E\u0639\u0652\u062F\u064E \u0645\u064E\u0627'];
+const QURAN_FIXES = { '12:39': EXTRA_YA, '12:41': EXTRA_YA, '2:181': BADA_MA, '8:6': BADA_MA, '13:37': BADA_MA };
+let fixed = 0;
+const dropBom = (t) => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
+
+for (const s of quran) {
+  let basmala = null;
+  const ayahs = s.ayahs.map((a, i) => {
+    let t = dropBom(a.text);
+    if (juzStarts.length < a.juz) juzStarts.push({ j: a.juz, s: s.number, a: a.numberInSurah, page: a.page });
+    if (i === 0 && s.number !== 1 && s.number !== 9) {
+      const m = t.match(BASMALA_PREFIX);
+      if (!m) fail('لم أجد البسملة في أول سورة ' + s.number);
+      basmala = m[0].trim(); // نص البسملة كما ورد في المصدر نفسه
+      t = t.slice(m[0].length);
+      stripped++;
+    }
+    if (a.numberInSurah !== i + 1) fail(`ترقيم الآيات في سورة ${s.number}`);
+    const fix = QURAN_FIXES[`${s.number}:${a.numberInSurah}`];
+    if (fix) {
+      if (t.split(fix[0]).length !== 2) fail(`تصحيح ${s.number}:${a.numberInSurah}: تغيّر نص المصدر، راجعه`);
+      t = t.replace(fix[0], fix[1]);
+      fixed++;
+    }
+    const out = { n: a.numberInSurah, t, j: a.juz, p: a.page };
+    if (a.sajda) out.s = 1;
+    search.push([s.number, a.numberInSurah, normalizeArabic(t)]);
+    return out;
+  });
+  const name = s.name.replace(/^سُورَةُ\s+/, '');
+  write(`quran/${s.number}.json`, {
+    n: s.number,
+    name,
+    basmala, // null للفاتحة (البسملة فيها هي الآية الأولى) وللتوبة
+    ayahs,
+  });
+  index.push({
+    n: s.number,
+    name,
+    key: normalizeArabic(name),
+    en: s.englishName,
+    type: s.revelationType === 'Meccan' ? 'مكية' : 'مدنية',
+    count: ayahs.length,
+    page: ayahs[0].p,
+    juz: ayahs[0].j,
+  });
+}
+if (fixed !== 5) fail('تصحيحات القرآن ' + fixed);
+if (stripped !== 112) fail('عدد البسملات المفصولة ' + stripped);
+if (juzStarts.length !== 30 || juzStarts.some((x, i) => x.j !== i + 1)) fail('بدايات الأجزاء');
+write('quran/index.json', index);
+write('quran/juz.json', juzStarts);
+write('quran/search.json', search);
+console.log(`✓ القرآن: ${index.length} سورة، ${totalAyahs} آية`);
+
+// ---------- أذكار الصباح والمساء (حصن المسلم) ----------
+// الكتاب يسرد كل ذكر بلفظ الصباح، ويذكر لفظ المساء بين معقوفين: [وإذا أمسى قال: ...].
+// نبني منه قائمتين: الصباح بلفظ الصباح، والمساء بلفظ المساء الذي نصّ عليه الكتاب.
+// وما خصّه الكتاب بوقت واحد («إذا أصبح» أو «إذا أمسى») يظهر في وقته فقط.
+// كل تعديل هنا مكتوب صراحة ويُتحقق أنه وقع في موضعه مرة واحدة بالضبط.
+const hisn = readJson('hisn-27.json');
+const hisnItems = hisn['أذكار الصباح والمساء'];
+if (!Array.isArray(hisnItems) || hisnItems.length !== 24) fail('أذكار الصباح والمساء');
+
+const MORNING_ONLY = new Set([93, 94, 95]); // (إذا أصبح)
+const EVENING_ONLY = new Set([97]); // (إذا أمسى)
+
+// أخطاء طباعية في نص المصدر: حركة في غير موضعها، أو مسافة داخل كلمة، أو حرف مدّ زائد
+const FIXES = {
+  76: [['وَ النَّاسِ', 'وَالنَّاسِ']],
+  77: [['وَخَيرَ', 'وَخَيْرَ']],
+  80: [['وَمَلاَئِكَتِكَ', 'وَمَلاَئِكَتَكَ']], // معطوفة على «حملةَ» و«جميعَ»: أُشهِدُ ملائكتَك
+  89: [
+    ['اللَّهُـمَّ', 'اللَّهُمَّ'],
+    ['الْيَوْمِ:فَتْحَهُ', 'الْيَوْمِ: فَتْحَهُ'],
+    ['وَنورَهُ', 'وَنُورَهُ'],
+  ],
+  98: [['نَبَيِّنَا', 'نَبِيِّنَا']],
+};
+// عدد التكرار المسجّل في المصدر يخالف ما في نص الذكر نفسه
+const REPEAT_FIXES = { 83: 7 }; // حسبي الله لا إله إلا هو... (سبع مرات)
+
+// لفظ المساء كما نصّ عليه الكتاب في ملاحظته على كل ذكر
+const EVENING = {
+  77: [
+    ['أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ', 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ'],
+    ['خَيْرَ مَا فِي هَذَا الْيَوْمِ وَخَيْرَ مَا بَعْدَهُ', 'خَيْرَ مَا فِي هَذِهِ اللَّيْلَةِ وَخَيْرَ مَا بَعْدَهَا'],
+    ['شَرِّ مَا فِي هَذَا الْيَوْمِ وَشَرِّ مَا بَعْدَهُ', 'شَرِّ مَا فِي هَذِهِ اللَّيْلَةِ وَشَرِّ مَا بَعْدَهَا'],
+  ],
+  78: [
+    ['بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا', 'بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا'],
+    ['النُّشُورُ', 'الْمَصِيرُ'],
+  ],
+  80: [['أَصْبَحْتُ', 'أَمْسَيْتُ']],
+  81: [['مَا أَصْبَحَ بِي', 'مَا أَمْسَى بِي']],
+  89: [
+    ['أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ', 'أَمْسَيْنَا وَأَمْسَى الْمُلْكُ'],
+    [
+      'خَيْرَ هَذَا الْيَوْمِ: فَتْحَهُ، وَنَصْرَهُ، وَنُورَهُ، وَبَرَكَتَهُ، وَهُدَاهُ',
+      'خَيْرَ هَذِهِ اللَّيْلَةِ: فَتْحَهَا، وَنَصْرَهَا، وَنُورَهَا، وَبَرَكَتَهَا، وَهُدَاهَا',
+    ],
+    ['مَا فِيهِ وَشَرِّ مَا بَعْدَهُ', 'مَا فِيهَا وَشَرِّ مَا بَعْدَهَا'],
+  ],
+  90: [['أَصْبَحْنا', 'أَمْسَيْنَا']],
+};
+
+// الشدة قبل الحركة دائماً (هكذا يكتبها المصدر)، حتى تتطابق النصوص مهما كان ترتيب الحركات في الكتابة
+const shaddaFirst = (s) => s.replace(/([ً-ِْ])ّ/g, 'ّ$1');
+const NOTE = /\s*\[([^\]]*)\]/g; // ملاحظات الكتاب بين معقوفين
+const tidy = (t) => shaddaFirst(t).replace(/\s+،/g, '،').replace(/\s+/g, ' ').trim();
+const replaceOnce = (text, [from, to], what) => {
+  const f = shaddaFirst(from);
+  const at = text.indexOf(f);
+  if (at < 0 || text.indexOf(f, at + 1) >= 0) fail(`${what}: لم أجد «${from}» مرة واحدة بالضبط`);
+  return text.slice(0, at) + shaddaFirst(to) + text.slice(at + f.length);
+};
+// العدد المذكور في نص الذكر نفسه، مثل (ثلاثَ مرَّاتٍ)
+const COUNTS = [['ثلاث مرات', 3], ['اربع مرات', 4], ['سبع مرات', 7], ['عشر مرات', 10], ['مايه مره', 100]];
+const statedCount = (t) => COUNTS.find(([w]) => normalizeArabic(t).includes(w))?.[1] ?? 1;
+
+const morning = [];
+const evening = [];
+for (const it of hisnItems) {
+  const id = it.ID;
+  const notes = [...it.ARABIC_TEXT.matchAll(NOTE)].map((m) => m[1]);
+  let text = tidy(it.ARABIC_TEXT.replace(NOTE, ''));
+  for (const f of FIXES[id] ?? []) text = replaceOnce(text, f, `تصحيح الذكر ${id}`);
+  const repeat = REPEAT_FIXES[id] ?? (Number(it.REPEAT) || 1);
+  if (statedCount(text) !== repeat) fail(`عدد تكرار الذكر ${id}: ${repeat} والنص يقول ${statedCount(text)}`);
+
+  // الذكر المخصوص بوقت يقول ذلك في نصه
+  const plain = normalizeArabic(text);
+  if (plain.includes('اذا اصبح') !== MORNING_ONLY.has(id)) fail(`الذكر ${id}: هل هو للصباح فقط؟`);
+  if (plain.includes('اذا امسي') !== EVENING_ONLY.has(id)) fail(`الذكر ${id}: هل هو للمساء فقط؟`);
+
+  let eveningText = text;
+  for (const r of EVENING[id] ?? []) eveningText = replaceOnce(eveningText, r, `لفظ المساء في الذكر ${id}`);
+  if (notes.length > 0 !== id in EVENING) fail(`الذكر ${id}: لفظ المساء غير مطابق لملاحظات الكتاب`);
+  const eveningPlain = normalizeArabic(eveningText);
+  for (const note of notes) {
+    const want = normalizeArabic(note).replace(/^واذا امسي قال /, '');
+    if (!eveningPlain.includes(want)) fail(`الذكر ${id}: لفظ المساء لا يطابق قول الكتاب «${note}»`);
+  }
+  if (!MORNING_ONLY.has(id) && id !== 78 && /اصبح|هذا اليوم/.test(eveningPlain)) fail(`الذكر ${id}: بقي لفظ الصباح في المساء`);
+
+  if (!EVENING_ONLY.has(id)) morning.push({ id, text, repeat });
+  if (!MORNING_ONLY.has(id)) evening.push({ id, text: eveningText, repeat });
+}
+write('adhkar.json', {
+  title: 'أذكار الصباح والمساء',
+  source: 'حصن المسلم من أذكار الكتاب والسنة - سعيد بن علي بن وهف القحطاني',
+  sourceUrl: 'https://www.hisnmuslim.com',
+  morning,
+  evening,
+});
+console.log(`✓ الأذكار: ${morning.length} للصباح، ${evening.length} للمساء`);
+
+// ---------- أدعية من صحيح البخاري (كتاب الدعوات) ----------
+const bukhari = readJson('bukhari-80.json');
+const hadiths = bukhari.hadiths;
+if (hadiths.length < 100) fail('أحاديث كتاب الدعوات');
+for (const h of hadiths) if (h.hadithnumber < 6304 || h.hadithnumber > 6411) fail('رقم حديث خارج كتاب الدعوات ' + h.hadithnumber);
+// مدخلان في المصدر يحملان رقمين: 6379 فيه حديثان (6378 ثم «وعن هشام بن زيد... مثله»)،
+// و6381 حديث واحد برقمين. نحفظ أول رقم (from)، وtwo للمدخل الذي فيه حديثان
+const DOUBLE = { 6379: 2, 6381: 1 };
+let prev = 6303;
+const duaItems = hadiths.map((h) => {
+  const item = { n: h.hadithnumber, text: h.text.trim(), key: normalizeArabic(h.text) };
+  if (h.hadithnumber - prev > 1) {
+    if (!DOUBLE[h.hadithnumber]) fail('مدخل برقمين لم يُراجع: ' + h.hadithnumber);
+    item.from = prev + 1;
+    if (DOUBLE[h.hadithnumber] === 2) item.two = 1;
+  }
+  if (h.hadithnumber <= prev) fail('ترتيب أرقام الأحاديث ' + h.hadithnumber);
+  prev = h.hadithnumber;
+  return item;
+});
+if (prev !== 6411) fail('آخر حديث في كتاب الدعوات ' + prev);
+write('bukhari-duas.json', {
+  title: 'كتاب الدعوات - صحيح البخاري',
+  source: 'صحيح البخاري، كتاب الدعوات (الأحاديث 6304 - 6411)',
+  items: duaItems,
+});
+console.log(`✓ البخاري: ${hadiths.length} حديث`);
