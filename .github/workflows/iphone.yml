@@ -2,16 +2,25 @@
 # 1) كل مرة: يتحقق أن تطبيق آيفون يُبنى بلا أخطاء (لا يحتاج حساب آبل).
 # 2) إذا أُضيفت مفاتيح App Store Connect في إعدادات المستودع (Secrets): يوقّع التطبيق ويرفعه إلى TestFlight.
 #    المفاتيح المطلوبة: APPLE_TEAM_ID و ASC_KEY_ID و ASC_ISSUER_ID و ASC_KEY_P8 (محتوى ملف AuthKey_XXXX.p8)
+# ملاحظة: إذا لم يجد GitHub جهاز ماك فاضياً (زحمة على أجهزة arm64) شغّله يدوياً من تبويب Actions واختر macos-15-intel.
 name: iPhone
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: جهاز ماك الذي يُبنى عليه التطبيق
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
   push:
     branches: [main]
 
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 45
     env:
       HAS_SIGNING: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
