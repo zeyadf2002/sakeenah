@@ -69,11 +69,30 @@ describe('الأذكار والأحاديث', () => {
     const a = read<AdhkarData>('public/data/adhkar.json');
     const plain = (x: { text: string }) => normalizeArabic(x.text);
     const ids = (list: { id: number }[]) => list.map((x) => x.id);
-    const all = Array.from({ length: 24 }, (_, i) => 75 + i);
+    const weak = [80, 81, 83, 89, 98]; // ضعّفها الألباني
+    const all = Array.from({ length: 24 }, (_, i) => 75 + i).filter((id) => !weak.includes(id));
+
+    it('الصحيح والحسن فقط: الأذكار التي ضعّفها الألباني ليست في التطبيق', () => {
+      const texts = [...a.morning, ...a.evening].map(plain).join(' | ');
+      for (const phrase of ['اصبحت اشهدك', 'امسيت اشهدك', 'بي من نعمه', 'حسبي الله لا اله الا هو', 'فتحه ونصره', 'فتحها ونصرها', 'صل وسلم علي نبينا']) {
+        expect(texts).not.toContain(phrase);
+      }
+      expect(a.source).toContain('الألباني');
+    });
+
+    it('«رضيت بالله رباً» مرة واحدة في الصباح فقط، كما صحّ عند الألباني', () => {
+      const m = a.morning.find((x) => x.id === 87)!;
+      expect(plain(m)).toContain('رضيت بالله ربا وبالاسلام دينا وبمحمد');
+      expect(plain(m)).not.toContain('ثلاث مرات');
+      expect(m.repeat).toBe(1);
+      expect(a.evening.find((x) => x.id === 87)).toBeUndefined();
+    });
 
     it('لكل وقت قائمته: ما خصّه الكتاب بالصباح لا يظهر في المساء، والعكس', () => {
       expect(ids(a.morning)).toEqual(all.filter((id) => id !== 97)); // أعوذ بكلمات الله التامات (إذا أمسى)
-      expect(ids(a.evening)).toEqual(all.filter((id) => ![93, 94, 95].includes(id))); // (إذا أصبح)
+      expect(ids(a.evening)).toEqual(all.filter((id) => ![87, 93, 94, 95].includes(id))); // (إذا أصبح)
+      expect(a.morning).toHaveLength(18);
+      expect(a.evening).toHaveLength(15);
       for (const x of [...a.morning, ...a.evening]) {
         expect(x.text.length).toBeGreaterThan(10);
         expect(x.text, `${x.id}`).not.toContain('['); // ملاحظات الكتاب صارت لفظاً في وقتها
@@ -87,9 +106,6 @@ describe('الأذكار والأحاديث', () => {
       }
       const e = (id: number) => plain(a.evening.find((x) => x.id === id)!);
       expect(e(77)).toMatch(/^امسينا وامسي الملك لله .* خير ما في هذه الليله وخير ما بعدها واعوذ بك من شر ما في هذه الليله وشر ما بعدها /);
-      expect(e(80)).toContain('اللهم اني امسيت اشهدك');
-      expect(e(81)).toContain('اللهم ما امسي بي من نعمه');
-      expect(e(89)).toContain('امسينا وامسي الملك لله رب العالمين اللهم اني اسالك خير هذه الليله فتحها ونصرها ونورها وبركتها وهداها واعوذ بك من شر ما فيها وشر ما بعدها');
       expect(e(90)).toMatch(/^امسينا علي فطره الاسلام/);
     });
 
@@ -101,7 +117,7 @@ describe('الأذكار والأحاديث', () => {
     });
 
     it('الذكر الواحد بنصه نفسه في الوقتين إلا ما يتغيّر لفظه', () => {
-      const changes = new Set([77, 78, 80, 81, 89, 90]);
+      const changes = new Set([77, 78, 90]);
       for (const m of a.morning) {
         const e = a.evening.find((x) => x.id === m.id);
         if (!e) continue;
@@ -117,7 +133,7 @@ describe('الأذكار والأحاديث', () => {
         const stated = counts.find(([w]) => plain(x).includes(w))?.[1] ?? 1;
         expect(x.repeat, `${x.id}`).toBe(stated);
       }
-      expect(a.morning.find((x) => x.id === 83)!.repeat).toBe(7); // حسبي الله... سبع مرات
+      expect(a.morning.find((x) => x.id === 76)!.repeat).toBe(3); // المعوذات ثلاث مرات
       expect(a.morning.find((x) => x.id === 91)!.repeat).toBe(100); // سبحان الله وبحمده مائة مرة
     });
   });

@@ -54,7 +54,7 @@
 • زاوية القبلة والمسافة إلى مكة المكرمة من موقعك.
 
 أذكار الصباح والمساء
-• من كتاب حصن المسلم، لكل وقت أذكاره بلفظه، وتظهر أذكار الوقت تلقائياً، مع عدّاد لكل ذكر.
+• من كتاب حصن المسلم، الصحيح والحسن منها فقط بتخريج الشيخ الألباني، لكل وقت أذكاره بلفظه، وتظهر أذكار الوقت تلقائياً، مع عدّاد لكل ذكر.
 
 أدعية من صحيح البخاري
 • أحاديث «كتاب الدعوات» كاملة بأرقامها، مع البحث والنسخ والمشاركة.
@@ -99,7 +99,7 @@ Sakeenah is a calm daily companion for prayer and remembrance, in Arabic with la
 • Adhan alerts with the opening takbeer, and iqama alerts a chosen number of minutes after the adhan, even when the phone is locked.
 • The complete Holy Quran in the Madinah script (114 surahs, 6,236 verses), offline, with search and resume reading.
 • Qibla compass with the direction and distance to Makkah.
-• Morning and evening adhkar from Hisn al-Muslim with a counter for each dhikr.
+• Morning and evening adhkar from Hisn al-Muslim, only those graded authentic (sahih or hasan) by al-Albani, with a counter for each dhikr.
 • The complete “Book of Supplications” from Sahih al-Bukhari, with hadith numbers.
 
 No account, no ads, no tracking. Your location stays on your device.
