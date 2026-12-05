@@ -70,7 +70,7 @@ npm run app:android
    ```powershell
    npm run app:sync; node scripts/android-build.mjs release
    ```
-   الناتج: `android/app/build/outputs/bundle/release/app-release.aab`. بدون الخطوة 2 يُبنى الملف بلا توقيع ولا يقبله المتجر.
+   الناتج ملفان موقّعان بمفتاح الرفع نفسه: `android/app/build/outputs/bundle/release/app-release.aab` لمتجر Google Play، و`android/app/build/outputs/apk/release/app-release.apk` للتثبيت المباشر على الجوال (وهو الملف المنشور في صفحة Releases على GitHub). بدون الخطوة 2 يُبنى الملف بلا توقيع ولا يقبله المتجر.
 4. في [Play Console](https://play.google.com/console) (حساب مطور برسوم 25 دولاراً مرة واحدة): أنشئ التطبيق، فعّل «Play App Signing»، ارفع الملف، واملأ صفحة المتجر وسياسة الخصوصية وتصنيف المحتوى.
 5. مع كل تحديث: زِد `versionCode` (ورقم `versionName`) في `android/app/build.gradle`.
 

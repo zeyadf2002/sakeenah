@@ -1,7 +1,7 @@
 // يبني تطبيق أندرويد باستخدام Java 21 وAndroid SDK المثبتين محلياً، دون تغيير إعدادات النظام.
 //   npm run app:android  ← نسخة تجربة (APK) تُثبَّت مباشرة على الجوال
 //   npm run play:key     ← ينشئ مفتاح الرفع لمتجر Google Play (مرة واحدة)
-//   npm run app:play     ← نسخة المتجر (AAB) موقّعة بمفتاح الرفع
+//   npm run app:play     ← نسخة المتجر موقّعة بمفتاح الرفع: AAB لجوجل بلاي وAPK للتثبيت المباشر
 // كلمة مرور المفتاح لا تُحفظ في أي ملف: تُكتب في الطرفية عند الطلب ولا تظهر على الشاشة.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -103,8 +103,9 @@ async function build(release) {
     root = link;
   }
   const androidDir = path.join(root, 'android');
-  const task = release ? 'bundleRelease' : 'assembleDebug';
-  const res = spawnSync(`"${path.join(androidDir, 'gradlew.bat')}" ${task} --no-daemon --console=plain`, {
+  // نسخة المتجر تبني ملفين بالتوقيع نفسه: AAB يُرفع إلى Google Play، وAPK يُثبَّت مباشرة (مثل صفحة GitHub)
+  const tasks = release ? 'bundleRelease assembleRelease' : 'assembleDebug';
+  const res = spawnSync(`"${path.join(androidDir, 'gradlew.bat')}" ${tasks} --no-daemon --console=plain`, {
     cwd: androidDir,
     stdio: 'inherit',
     shell: true,
@@ -115,19 +116,50 @@ async function build(release) {
     process.exit(res.status ?? 1);
   }
 
-  const out = release ? 'android/app/build/outputs/bundle/release/app-release.aab' : 'android/app/build/outputs/apk/debug/app-debug.apk';
-  if (release) {
-    // التأكد من أن الملف موقّع فعلاً (لا يحتاج كلمة المرور)
-    const check = spawnSync(keytool, ['-printcert', '-jarfile', path.join(root, out)], { encoding: 'utf8' });
-    const signed = check.status === 0 && /SHA256:/i.test(check.stdout);
-    if (!signed) {
-      console.error('\nالملف غير موقّع، ولن يقبله المتجر.');
-      process.exit(1);
-    }
-    const sha = check.stdout.match(/SHA256:\s*([0-9A-F:]+)/i)?.[1];
-    console.log(`\n✓ موقّع بمفتاح الرفع (SHA-256 ${sha?.slice(0, 23)}…)`);
+  if (!release) {
+    console.log('✓ android/app/build/outputs/apk/debug/app-debug.apk');
+    return;
   }
-  console.log(`✓ ${out}`);
+
+  // التأكد من أن الملفين موقّعان فعلاً بمفتاح الرفع نفسه (لا يحتاج كلمة المرور)
+  const aab = 'android/app/build/outputs/bundle/release/app-release.aab';
+  const apk = 'android/app/build/outputs/apk/release/app-release.apk';
+  const check = spawnSync(keytool, ['-printcert', '-jarfile', path.join(root, aab)], { encoding: 'utf8' });
+  const aabSha = check.status === 0 ? check.stdout.match(/SHA256:\s*([0-9A-F:]+)/i)?.[1] : undefined;
+  if (!aabSha) {
+    console.error('\nملف AAB غير موقّع، ولن يقبله المتجر.');
+    process.exit(1);
+  }
+  const apkSha = apkSignature(path.join(root, apk));
+  if (!apkSha) {
+    console.error('\nملف APK غير موقّع.');
+    process.exit(1);
+  }
+  if (apkSha !== aabSha.replace(/:/g, '').toLowerCase()) {
+    console.error('\nملف APK موقّع بمفتاح غير مفتاح الرفع.');
+    process.exit(1);
+  }
+  console.log(`\n✓ الملفان موقّعان بمفتاح الرفع (SHA-256 ${aabSha.slice(0, 23)}…)`);
+  console.log(`✓ ${aab}  ← لمتجر Google Play`);
+  console.log(`✓ ${apk}  ← للتثبيت المباشر على الجوال`);
+}
+
+/** بصمة SHA-256 لشهادة توقيع ملف APK، بأداة apksigner من أحدث build-tools في Android SDK. */
+function apkSignature(file) {
+  const dir = path.join(sdk, 'build-tools');
+  const versions = fs.existsSync(dir)
+    ? fs.readdirSync(dir).filter((v) => fs.existsSync(path.join(dir, v, 'lib', 'apksigner.jar')))
+    : [];
+  versions.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const latest = versions.at(-1);
+  if (!latest) return undefined;
+  const res = spawnSync(
+    path.join(javaHome, 'bin', 'java.exe'),
+    ['-jar', path.join(dir, latest, 'lib', 'apksigner.jar'), 'verify', '--print-certs', file],
+    { encoding: 'utf8' },
+  );
+  if (res.status !== 0) return undefined;
+  return res.stdout.match(/SHA-256 digest:\s*([0-9a-f]+)/i)?.[1]?.toLowerCase();
 }
 
 /**
