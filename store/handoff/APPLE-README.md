@@ -11,7 +11,7 @@
 | `store/screenshots/iphone-6.9/` | 6 لقطات بمقاس آيفون 6.9 إنش (1290×2796) |
 | `store/privacy.html` و`store/support.html` | سياسة الخصوصية وصفحة الدعم (تُرفع على أي موقع ليكون لها رابط) |
 
-**يلزم للرفع:** جهاز ماك فيه Xcode حديث، وحساب في Apple Developer Program.
+**يلزم للرفع:** جهاز ماك فيه Xcode حديث، وحساب في Apple Developer Program. ومن غير ماك يمكن البناء والرفع إلى TestFlight عن طريق GitHub (آخر فقرة بالإنجليزي).
 
 **قبل الإرسال للمراجعة:**
 1. **أضف بريد تواصل** في قسم «التواصل» من `store/privacy.html` و`store/support.html` مكان الإحالة المؤقتة إلى صفحة Google Play، ثم أعد نشر الصفحتين. آبل تطلب طريقة واضحة للتواصل في رابط الدعم.
@@ -48,4 +48,4 @@ npm ci
 npm run build
 npx cap sync ios
 ```
-A GitHub Actions workflow that builds and uploads to TestFlight without a Mac is in `project/.github/workflows/iphone.yml` (setup in `project/README.md`).
+No Mac? The same project is public at https://github.com/zeyadf2002/sakeenah with a GitHub Actions workflow (`.github/workflows/iphone.yml`) that builds the app and uploads it to TestFlight. Put it in a GitHub repository of your own (a fork or a copy), add the secrets `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_P8` (an App Store Connect API key with App Manager access) as described in its README, then run «iPhone» from the Actions tab.

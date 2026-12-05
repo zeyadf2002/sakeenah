@@ -71,7 +71,7 @@ const APPLE = path.join(STAGE, 'sakeenah-apple');
 const appleProject = path.join(APPLE, 'project');
 for (const rel of COMMON) copy(rel, appleProject);
 copy('ios', appleProject);
-copy('.github', appleProject);
+// لا ننسخ .github: نسخة سير العمل الصحيحة في المستودع العام على GitHub، والحزمة تشير إليه
 for (const p of ['geolocation', 'local-notifications', 'share']) {
   // إضافات Capacitor التي يشير إليها مشروع آيفون بمسار نسبي (ios/App/CapApp-SPM/Package.swift)
   copy(`node_modules/@capacitor/${p}`, appleProject, (r) => !/^node_modules\/@capacitor\/[^/]+\/(android|node_modules)(\/|$)/.test(r));
