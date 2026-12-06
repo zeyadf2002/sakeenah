@@ -13,6 +13,8 @@
 
 **يلزم للرفع:** جهاز ماك فيه Xcode حديث، وحساب في Apple Developer Program. ومن غير ماك يمكن البناء والرفع إلى TestFlight عن طريق GitHub (آخر فقرة بالإنجليزي).
 
+**النسخة 1.0 (بناء 2), 6 ديسمبر 2026:** أُضيف نص إذن الموقع الناقص `NSLocationAlwaysAndWhenInUseUsageDescription` (رسالة ITMS-90683 من آبل)، وصار نص الإذن بالعربي والإنجليزي، ورقم البناء 2. التطبيق لا يطلب الموقع «دائماً»، فقط أثناء الاستخدام.
+
 **قبل الإرسال للمراجعة:**
 1. **أضف بريد تواصل** في قسم «التواصل» من `store/privacy.html` و`store/support.html` مكان الإحالة المؤقتة إلى صفحة Google Play، ثم أعد نشر الصفحتين. آبل تطلب طريقة واضحة للتواصل في رابط الدعم.
 2. الصفحتان منشورتان على `https://luminous-gaufre-7719d1.netlify.app/privacy.html` و`https://luminous-gaufre-7719d1.netlify.app/support.html`، وضع رابطيهما في App Store Connect.
@@ -25,10 +27,10 @@
 ### What this is
 Sakeenah is an Arabic Islamic app (prayer times with adhan/iqama alerts, full Quran, Qibla, adhkar, hadith supplications). It is a Capacitor 8 app: a React web UI bundled inside a native iOS shell. **Everything needed to build is in this folder — no `npm install` is required.**
 
-- Bundle ID: `com.sakeenah.app` · Version 1.0 (build 1) · iPhone only · iOS 15+
+- Bundle ID: `com.sakeenah.app` · Version 1.0 (build 2) · iPhone only · iOS 15+
 - Display name: سكينة
 - Plugins (Swift Package Manager, resolved from `project/node_modules/@capacitor/*` and GitHub): Local Notifications, Geolocation, Share
-- Already configured: app icon, launch screen, adhan and iqama notification sounds (`takbeer.wav`, `iqama.wav` in the app bundle), Arabic location-permission text, `PrivacyInfo.xcprivacy` (no tracking, no data collected), `ITSAppUsesNonExemptEncryption = NO`.
+- Already configured: app icon, launch screen, adhan and iqama notification sounds (`takbeer.wav`, `iqama.wav` in the app bundle), location-permission texts in Arabic + English (`NSLocationWhenInUseUsageDescription` and `NSLocationAlwaysAndWhenInUseUsageDescription`; the second is required by Apple because the Capacitor geolocation library contains background-location code, but the app only ever asks for *When In Use*, so that prompt never appears), `PrivacyInfo.xcprivacy` (no tracking, no data collected), `ITSAppUsesNonExemptEncryption = NO`.
 
 ### Build and upload
 1. Open `project/ios/App/App.xcodeproj` in Xcode (16 or newer). Let Xcode resolve the Swift packages (needs internet the first time).

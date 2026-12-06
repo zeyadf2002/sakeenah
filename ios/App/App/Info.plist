@@ -11,7 +11,10 @@
 		<string>ar</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>نستخدم موقعك لحساب مواقيت الصلاة واتجاه القبلة على جهازك فقط، ولا نرسله لأي جهة.</string>
+	<string>نستخدم موقعك لحساب مواقيت الصلاة واتجاه القبلة على جهازك فقط، ولا نرسله لأي جهة. Your location is used only on your device to calculate prayer times and the Qibla direction, and is never sent anywhere.</string>
+	<!-- مطلوب لأن مكتبة الموقع في Capacitor تحتوي كود الموقع في الخلفية. التطبيق لا يطلب «دائماً» أبداً، فهذه الرسالة لا تظهر للمستخدم -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>نستخدم موقعك لحساب مواقيت الصلاة واتجاه القبلة على جهازك فقط، ولا نرسله لأي جهة. Your location is used only on your device to calculate prayer times and the Qibla direction, and is never sent anywhere.</string>
 	<key>CFBundleDisplayName</key>
         <string>سكينة</string>
 	<key>CFBundleExecutable</key>
