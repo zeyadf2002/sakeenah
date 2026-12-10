@@ -15,7 +15,7 @@
 
 **قبل الإرسال للمراجعة:**
 1. **أضف بريد تواصل** في قسم «التواصل» من `store/privacy.html` و`store/support.html` مكان الإحالة المؤقتة إلى صفحة Google Play، ثم أعد نشر الصفحتين. آبل تطلب طريقة واضحة للتواصل في رابط الدعم.
-2. الصفحتان منشورتان على `https://luminous-gaufre-7719d1.netlify.app/privacy.html` و`https://luminous-gaufre-7719d1.netlify.app/support.html`، وضع رابطيهما في App Store Connect.
+2. الصفحتان منشورتان على `https://sakeenah-apps.netlify.app/privacy.html` و`https://sakeenah-apps.netlify.app/support.html`، وضع رابطيهما في App Store Connect.
 3. صوت الأذان تسجيل 3omar Faruq برخصة CC BY 3.0، واسمه ورابط التسجيل مذكوران في التطبيق (الإعدادات ← المصادر) ويجب أن يبقيا. **لم يراجع رخصته إنسان:** صفحة ويكيميديا تقول إن برنامجاً آلياً فحصها وإنها تحتاج مراجعة بشرية، والمسجِّل زائر صوّر أذان الحرم وليس صاحب الصوت. تأكد من الحق قبل النشر.
 
 ---
@@ -36,7 +36,7 @@ Sakeenah is an Arabic Islamic app (prayer times with adhan/iqama alerts, full Qu
 3. Run on a real iPhone once and check: location, prayer times, Settings → enable «تنبيه الأذان والإقامة» (allow notifications), Qibla compass («تشغيل البوصلة»).
 4. *Product → Archive → Distribute App → App Store Connect → Upload.*
 5. In App Store Connect create the app (primary language **Arabic**) and fill it from `store/listing.md` (App Store section): name, subtitle, description, keywords, categories, review notes, App Privacy = **Data Not Collected**, Age Rating = **4+**. Upload the screenshots from `store/screenshots/iphone-6.9/`.
-6. Privacy Policy URL `https://luminous-gaufre-7719d1.netlify.app/privacy.html` and Support URL `https://luminous-gaufre-7719d1.netlify.app/support.html`. Before submitting, the owner must put a contact email in the Contact section of both pages (Apple requires an easy way to reach the developer from the Support URL); they currently point to the developer email on Google Play.
+6. Privacy Policy URL `https://sakeenah-apps.netlify.app/privacy.html` and Support URL `https://sakeenah-apps.netlify.app/support.html`. Before submitting, the owner must put a contact email in the Contact section of both pages (Apple requires an easy way to reach the developer from the Support URL); they currently point to the developer email on Google Play.
 
 No push notification capability or background modes are needed (alerts are local notifications).
 
