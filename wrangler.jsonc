@@ -10,5 +10,7 @@
     "bindings": [{ "name": "HUB", "class_name": "Hub" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "workers_dev": true,
+  "preview_urls": false,
   "observability": { "enabled": true }
 }
