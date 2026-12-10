@@ -16,7 +16,7 @@ interface Env {
 }
 
 /** جهة الاتصال في توقيع VAPID: صفحة الدعم في موقع سكينة */
-const SUBJECT = 'https://sakeenah-apps.netlify.app/support.html';
+const SUBJECT = 'https://sakeenahapp.net/support.html';
 /** تنبيه تأخر إرساله أكثر من هذا لا يُرسل (مثلاً بعد توقف الخادم) */
 const STALE_MS = 15 * 60_000;
 
