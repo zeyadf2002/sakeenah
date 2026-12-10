@@ -16,7 +16,7 @@
 **مفتاح التوقيع ليس في هذه الحزمة.** يبقى عند صاحب التطبيق، وكل تحديث مستقبلي يجب أن يُوقَّع به.
 
 **قبل الإرسال للمراجعة:**
-1. سياسة الخصوصية وصفحة الدعم منشورتان على `https://sakeenah-apps.netlify.app/privacy.html` و`https://sakeenah-apps.netlify.app/support.html` (نفس الروابط في `store/listing.md`). ضع رابط سياسة الخصوصية في Play Console.
+1. سياسة الخصوصية وصفحة الدعم منشورتان على `https://sakeenahapp.net/privacy.html` و`https://sakeenahapp.net/support.html` (نفس الروابط في `store/listing.md`). ضع رابط سياسة الخصوصية في Play Console.
 2. الصفحتان تحيلان مؤقتاً إلى «بريد المطوّر المذكور في صفحة التطبيق على Google Play»، فاكتب بريد تواصل في Play Console (حقل إلزامي). وعند تخصيص بريد للتطبيق أضفه في قسم «التواصل» من الصفحتين وأعد نشرهما.
 3. صوت الأذان تسجيل 3omar Faruq برخصة CC BY 3.0، واسمه ورابط التسجيل مذكوران في التطبيق (الإعدادات ← المصادر) ويجب أن يبقيا. **لم يراجع رخصته إنسان:** صفحة ويكيميديا تقول إن برنامجاً آلياً فحصها وإنها تحتاج مراجعة بشرية، والمسجِّل زائر صوّر أذان الحرم وليس صاحب الصوت. تأكد من الحق قبل النشر.
 
@@ -36,7 +36,7 @@ Sakeenah is an Arabic Islamic app (prayer times with adhan/iqama alerts, full Qu
 2. Keep **Play App Signing** enabled (default). The uploaded AAB's key becomes the upload key.
 3. Upload `sakeenah-google-play.aab`, preferably to *Internal testing* first, then *Production*.
 4. *Main store listing*: texts from `store/listing.md` (Google Play section), icon `store/graphics/play-icon-512.png`, feature graphic `store/graphics/play-feature-1024x500.png`, phone screenshots from `store/screenshots/android/`.
-5. *App content*: answers are in `store/listing.md` → Privacy policy URL `https://sakeenah-apps.netlify.app/privacy.html`, Ads: none, App access: no login, Content rating: Everyone, Target audience: 13+, **Data safety: no data collected or shared** (location is processed on-device only).
+5. *App content*: answers are in `store/listing.md` → Privacy policy URL `https://sakeenahapp.net/privacy.html`, Ads: none, App access: no login, Content rating: Everyone, Target audience: 13+, **Data safety: no data collected or shared** (location is processed on-device only).
 6. If Play reports that `com.sakeenah.app` is taken, the package name must be changed in `project/android/app/build.gradle` and `project/capacitor.config.ts`, and the AAB rebuilt and signed by the owner.
 
 ### Building (only for testing or future updates)

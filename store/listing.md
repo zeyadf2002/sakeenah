@@ -69,8 +69,8 @@
 الإصدار الأول من سكينة.
 ```
 
-**رابط الدعم:** `https://sakeenah-apps.netlify.app/support.html`
-**رابط سياسة الخصوصية:** `https://sakeenah-apps.netlify.app/privacy.html`
+**رابط الدعم:** `https://sakeenahapp.net/support.html`
+**رابط سياسة الخصوصية:** `https://sakeenahapp.net/privacy.html`
 
 **الفئة:** الأساسية «نمط الحياة» (Lifestyle)، والثانوية «مراجع» (Reference).
 
@@ -161,7 +161,7 @@ All Quran, adhkar and hadith texts are bundled; the app works fully offline.
 
 | القسم | الإجابة |
 |---|---|
-| Privacy policy | `https://sakeenah-apps.netlify.app/privacy.html` |
+| Privacy policy | `https://sakeenahapp.net/privacy.html` |
 | App access | كل الميزات متاحة دون تسجيل دخول |
 | Ads | لا يحتوي إعلانات |
 | Content rating (IARC) | الفئة: «مرجع، أخبار، أو تعليمي» ← أجب «لا» على أسئلة العنف والمحتوى الحساس ← **للجميع (Everyone / PEGI 3)** |
