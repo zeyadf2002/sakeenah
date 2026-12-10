@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { planAlerts, type PlannedAlert } from '../lib/alerts';
 import { isNative, MAX_SCHEDULED, syncAlerts } from '../lib/native';
-import { pushActive, syncPush } from '../lib/push';
+import { preloadPush, pushActive, syncPush } from '../lib/push';
 import { useSettings } from '../lib/settings';
 import { toast } from './Toast';
 
@@ -34,6 +34,7 @@ export function AlertsSync() {
   const [wake, setWake] = useState(0);
 
   useEffect(() => {
+    if (!isNative) preloadPush();
     const on = () => document.visibilityState === 'visible' && setWake((n) => n + 1);
     document.addEventListener('visibilitychange', on);
     return () => document.removeEventListener('visibilitychange', on);

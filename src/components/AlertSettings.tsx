@@ -12,7 +12,7 @@ import {
   type AlertPermission,
 } from '../lib/native';
 import { FARD, PRAYER_NAMES } from '../lib/prayer';
-import { disablePush, enablePush, isIOS, PUSH_URL, pushState, testPush, type PushState } from '../lib/push';
+import { disablePush, enablePush, isIOS, PUSH_URL, PushError, pushState, testPush, type PushState } from '../lib/push';
 import { useSettings } from '../lib/settings';
 import { playAlertSound } from './AlertsSync';
 import { toast } from './Toast';
@@ -43,11 +43,19 @@ export function AlertSettingsSection() {
     if (!prefs) return;
     setBusy(true);
     try {
-      const r = await enablePush(prefs);
+      const r = await enablePush(prefs, () => toast('لحظات، التطبيق يجهّز نفسه أول مرة…'));
       setPush(r.state);
       if (r.state === 'on') toast('تم. ستصلك الإشعارات ولو كان التطبيق مغلقاً');
-    } catch {
-      toast('تعذّر الاتصال بخادم الإشعارات. تأكد من الإنترنت وحاول مرة أخرى');
+    } catch (e) {
+      const reason = e instanceof PushError ? e.reason : 'server';
+      toast(
+        reason === 'not-ready'
+          ? 'التطبيق ما زال يحفظ ملفاته على الجوال. انتظر دقيقة واضغط مرة أخرى'
+          : reason === 'push-service'
+            ? 'خدمة الإشعارات في الجوال لم تستجب. اضغط مرة أخرى بعد قليل'
+            : 'تعذّر الوصول لخادم الإشعارات. تأكد من الإنترنت واضغط مرة أخرى',
+      );
+      void pushState().then(setPush).catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -232,7 +240,7 @@ function WebPushNote(props: { state: PushState; enabled: boolean; hasLocation: b
     <div className="note">
       <p>لتصلك إشعارات الأذان والتطبيق مغلق، فعّلها على هذا الجهاز.</p>
       <button className="btn btn--small" disabled={props.busy || !props.hasLocation} onClick={props.onEnable}>
-        تفعيل الإشعارات
+        {props.busy ? 'جارٍ التفعيل…' : 'تفعيل الإشعارات'}
       </button>
     </div>
   );
