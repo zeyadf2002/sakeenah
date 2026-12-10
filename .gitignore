@@ -13,3 +13,7 @@ android/keystore.properties
 data-raw/audio/user/
 data-raw/audio/makkah/
 data-raw/audio/takbeer-user.wav
+
+# حالة wrangler المحلية
+.wrangler/
+.dev.vars

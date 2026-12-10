@@ -12,8 +12,10 @@ import {
   type AlertPermission,
 } from '../lib/native';
 import { FARD, PRAYER_NAMES } from '../lib/prayer';
+import { disablePush, enablePush, isIOS, PUSH_URL, pushState, testPush, type PushState } from '../lib/push';
 import { useSettings } from '../lib/settings';
 import { playAlertSound } from './AlertsSync';
+import { toast } from './Toast';
 import { IconMinus, IconPlus } from './icons';
 
 export function AlertSettingsSection() {
@@ -24,10 +26,42 @@ export function AlertSettingsSection() {
   const [perm, setPerm] = useState<AlertPermission>('unsupported');
   const [exact, setExact] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [push, setPush] = useState<PushState>('unsupported');
 
   const refresh = () => {
     void checkAlertPermission().then(setPerm);
     void exactAlarmsAllowed().then(setExact);
+    if (!isNative) void pushState().then(setPush).catch(() => setPush('unsupported'));
+  };
+
+  const pushPrefs = () =>
+    prayerConfig ? { prayer: prayerConfig, alerts: { ...a, enabled: true }, place: settings.location?.name ?? '' } : null;
+
+  /** تفعيل إشعارات الخادم على هذا الجهاز. يُستدعى من ضغطة زر مباشرة (شرط سفاري لطلب الإذن). */
+  const turnOnPush = async () => {
+    const prefs = pushPrefs();
+    if (!prefs) return;
+    setBusy(true);
+    try {
+      const r = await enablePush(prefs);
+      setPush(r.state);
+      if (r.state === 'on') toast('تم. ستصلك الإشعارات ولو كان التطبيق مغلقاً');
+    } catch {
+      toast('تعذّر الاتصال بخادم الإشعارات. تأكد من الإنترنت وحاول مرة أخرى');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendTest = async () => {
+    setBusy(true);
+    try {
+      toast((await testPush()) ? 'أُرسل إشعار تجريبي، سيظهر خلال ثوانٍ' : 'لم يصل الإشعار التجريبي. اضغط «تفعيل الإشعارات» مرة أخرى');
+    } catch {
+      toast('تعذّر الاتصال بخادم الإشعارات');
+    } finally {
+      setBusy(false);
+    }
   };
   useEffect(() => {
     refresh();
@@ -38,7 +72,15 @@ export function AlertSettingsSection() {
   }, []);
 
   const toggle = async (on: boolean) => {
-    if (!on) return set({ enabled: false });
+    if (!on) {
+      void disablePush().then(() => setPush((p) => (p === 'on' ? 'off' : p)));
+      return set({ enabled: false });
+    }
+    // في المتصفح: نطلب الإذن ونسجّل الجهاز في الضغطة نفسها
+    if (!isNative && push === 'off' && prayerConfig) {
+      set({ enabled: true });
+      return turnOnPush();
+    }
     setBusy(true);
     try {
       if (isNative) {
@@ -78,11 +120,7 @@ export function AlertSettingsSection() {
         </p>
       )}
 
-      {!isNative && (
-        <p className="setting-row__hint">
-          في المتصفح يصل التنبيه فقط والتطبيق مفتوح. لتصلك التنبيهات والجوال مقفل، استخدم تطبيق سكينة على الجوال.
-        </p>
-      )}
+      {!isNative && <WebPushNote state={push} enabled={a.enabled} hasLocation={!!prayerConfig} busy={busy} onEnable={turnOnPush} onTest={sendTest} />}
 
       {a.enabled && (
         <>
@@ -157,6 +195,46 @@ export function AlertSettingsSection() {
         </>
       )}
     </section>
+  );
+}
+
+function WebPushNote(props: { state: PushState; enabled: boolean; hasLocation: boolean; busy: boolean; onEnable: () => void; onTest: () => void }) {
+  const { state, enabled } = props;
+  if (!PUSH_URL || state === 'unsupported') {
+    return <p className="setting-row__hint">في هذا المتصفح يصل التنبيه فقط والتطبيق مفتوح.</p>;
+  }
+  if (state === 'needs-home-screen') {
+    return (
+      <p className="note">
+        لتصلك إشعارات الأذان على الآيفون والتطبيق مغلق: اضغط زر المشاركة في سفاري، ثم «إضافة إلى الشاشة الرئيسية»، وافتح سكينة من أيقونتها.
+      </p>
+    );
+  }
+  if (state === 'denied') {
+    return (
+      <p className="note note--error" role="alert">
+        {isIOS ? 'الإشعارات مقفلة لسكينة. افتح الإعدادات ← الإشعارات ← سكينة، وفعّل «السماح بالإشعارات».' : 'الإشعارات مقفلة لهذا الموقع. اسمح بها من إعدادات المتصفح.'}
+      </p>
+    );
+  }
+  if (!enabled) return null;
+  if (state === 'on') {
+    return (
+      <div className="note">
+        <p>الإشعارات مفعّلة على هذا الجهاز، وتصلك ولو كان التطبيق مغلقاً.</p>
+        <button className="btn btn--small" disabled={props.busy} onClick={props.onTest}>
+          جرّب الإشعار الآن
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="note">
+      <p>لتصلك إشعارات الأذان والتطبيق مغلق، فعّلها على هذا الجهاز.</p>
+      <button className="btn btn--small" disabled={props.busy || !props.hasLocation} onClick={props.onEnable}>
+        تفعيل الإشعارات
+      </button>
+    </div>
   );
 }
 
