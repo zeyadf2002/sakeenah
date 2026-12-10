@@ -34,6 +34,8 @@ export default defineConfig({
         // كل شيء يُحفظ على الجهاز: القرآن والأذكار والأحاديث والخطوط وأصوات التنبيه تعمل بدون إنترنت
         globPatterns: ['**/*.{js,css,html,json,svg,png,ico,woff2,mp3}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        // إشعارات الأذان من خادم سكينة والتطبيق مغلق (public/push-sw.js)
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

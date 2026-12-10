@@ -1,0 +1,14 @@
+// خادم إشعارات سكينة (push/worker.ts) على Cloudflare Workers، الخطة المجانية.
+// النشر: من لوحة Cloudflare ← Workers & Pages ← Create ← Import a repository ← هذا المستودع (الإعدادات الافتراضية).
+// أو من الطرفية: npx wrangler deploy
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sakeenah-push",
+  "main": "push/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "observability": { "enabled": true }
+}

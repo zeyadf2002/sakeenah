@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { planAlerts, type PlannedAlert } from '../lib/alerts';
 import { isNative, MAX_SCHEDULED, syncAlerts } from '../lib/native';
+import { pushActive, syncPush } from '../lib/push';
 import { useSettings } from '../lib/settings';
 import { toast } from './Toast';
 
@@ -24,7 +25,7 @@ async function showWebNotification(a: PlannedAlert) {
 
 /**
  * يُبقي تنبيهات الأذان مجدولة على الجوال: عند تغيير الإعدادات أو الموقع، وكلما عاد المستخدم للتطبيق
- * (لأن الجدول يغطي أياماً محدودة). في المتصفح يشغّل الصوت فقط والتطبيق مفتوح.
+ * (لأن الجدول يغطي أياماً محدودة). في المتصفح يُبلغ خادم الإشعارات بالإعدادات، ويشغّل الصوت والتطبيق مفتوح.
  */
 export function AlertsSync() {
   const { settings, prayerConfig } = useSettings();
@@ -51,6 +52,16 @@ export function AlertsSync() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, wake]);
 
+  // المتصفح: نُبلغ خادم الإشعارات بأي تغيير في الموقع أو الإعدادات حتى يرسل في الوقت الصحيح
+  useEffect(() => {
+    if (isNative || !prayerConfig) return;
+    const t = window.setTimeout(() => {
+      syncPush({ prayer: prayerConfig, alerts, place }).catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, wake]);
+
   // المتصفح: تنبيه داخل الصفحة ما دامت مفتوحة
   useEffect(() => {
     if (isNative || !alerts.enabled || !prayerConfig) return;
@@ -65,7 +76,8 @@ export function AlertsSync() {
       if (now - last.at.getTime() < 60_000) {
         void playAlertSound(last.kind);
         toast(last.title);
-        void showWebNotification(last);
+        // إن كان الخادم سيرسل الإشعار فلا نكرره من الصفحة
+        if (!pushActive()) void showWebNotification(last);
       }
     }, 1000);
     return () => window.clearInterval(id);
