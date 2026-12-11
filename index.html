@@ -17,5 +17,17 @@
     <div id="root"></div>
     <noscript>يحتاج هذا التطبيق إلى تفعيل JavaScript في المتصفح.</noscript>
     <script type="module" src="/src/main.tsx"></script>
+    <!-- إحصائيات Cloudflare Web Analytics: تعدّ الزيارات بلا كوكيز ولا بيانات شخصية، ولنسخة الويب فقط (لا تعمل داخل تطبيق أندرويد) -->
+    <script>
+      (function () {
+        var h = location.hostname;
+        if (h !== 'sakeenahapp.net' && h !== 'www.sakeenahapp.net' && h !== 'sakeenah-apps.netlify.app') return;
+        var s = document.createElement('script');
+        s.defer = true;
+        s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+        s.setAttribute('data-cf-beacon', '{"token": "33347557d3e3414b93cdc2010304bbe5"}');
+        document.body.appendChild(s);
+      })();
+    </script>
   </body>
 </html>
