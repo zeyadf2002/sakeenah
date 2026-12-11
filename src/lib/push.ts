@@ -36,24 +36,88 @@ export type PushState =
   | 'needs-home-screen' // آيفون في سفاري: يجب فتحه من الشاشة الرئيسية
   | 'unsupported';
 
+/** سبب فشل التفعيل، لتظهر للمستخدم رسالة تصف المشكلة الحقيقية بدل «الإنترنت» دائماً */
+export class PushError extends Error {
+  constructor(public reason: 'not-ready' | 'push-service' | 'server') {
+    super(reason);
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * عامل الخدمة جاهز. بعد إضافة التطبيق للشاشة الرئيسية يحفظ عامل الخدمة ملفات التطبيق كلها (القرآن والخطوط
+ * والأصوات، عدة ميغابايت) قبل أن يصبح فعّالاً، وقد يأخذ ذلك دقيقة على شبكة الجوال؛ والاشتراك لا يُقبل قبلها.
+ */
 async function registration(timeoutMs = 8000): Promise<ServiceWorkerRegistration | null> {
   if (!nav?.serviceWorker) return null;
-  return Promise.race([nav.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), timeoutMs))]);
+  return Promise.race([nav.serviceWorker.ready, sleep(timeoutMs).then(() => null)]);
 }
 
-async function post(path: string, body: unknown) {
-  const res = await fetch(PUSH_URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`push ${path}: ${res.status}`);
-  return res.json() as Promise<Record<string, unknown>>;
+async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 10_000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(t);
+  }
 }
 
+/** طلب للخادم مع إعادة المحاولة: الشبكة على الجوال تتقطع، وأول طلب للخادم بعد خموله قد يتأخر */
+async function post(path: string, body: unknown, tries = 3) {
+  let last: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetchWithTimeout(PUSH_URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (res.ok) return (await res.json()) as Record<string, unknown>;
+      last = new Error(`push ${path}: ${res.status}`);
+      if (res.status >= 400 && res.status < 500) break; // خطأ في الطلب نفسه: لا فائدة من التكرار
+    } catch (e) {
+      last = e;
+    }
+    if (i < tries - 1) await sleep(1000 * (i + 1));
+  }
+  throw last;
+}
+
+const KEY_STORE = 'sakeenah:vapid';
 let publicKey: string | null = null;
+
+/** مفتاح الخادم العام. يُحفظ على الجهاز حتى لا يحتاج زر التفعيل أي طلب شبكة قبل الاشتراك. */
 async function vapidKey(): Promise<string> {
   if (publicKey) return publicKey;
-  const res = await fetch(PUSH_URL + '/vapid');
-  if (!res.ok) throw new Error('vapid');
-  publicKey = ((await res.json()) as { publicKey: string }).publicKey;
-  return publicKey;
+  try {
+    const stored = localStorage.getItem(KEY_STORE);
+    if (stored) return (publicKey = stored);
+  } catch {
+    /* لا تخزين */
+  }
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await fetchWithTimeout(PUSH_URL + '/vapid');
+      if (res.ok) {
+        publicKey = ((await res.json()) as { publicKey: string }).publicKey;
+        try {
+          localStorage.setItem(KEY_STORE, publicKey);
+        } catch {
+          /* لا تخزين */
+        }
+        return publicKey;
+      }
+      last = new Error(`vapid ${res.status}`);
+    } catch (e) {
+      last = e;
+    }
+    await sleep(1000 * (i + 1));
+  }
+  throw last;
+}
+
+/** يُستدعى عند فتح التطبيق: يجهّز المفتاح مسبقاً */
+export function preloadPush() {
+  if (pushAvailable()) vapidKey().catch(() => undefined);
 }
 
 function b64uToBytes(s: string): Uint8Array<ArrayBuffer> {
@@ -84,23 +148,51 @@ export async function pushState(): Promise<PushState> {
 
 /**
  * يطلب الإذن ويسجّل الجهاز. يجب أن يُستدعى مباشرة من ضغطة زر: سفاري يرفض طلب الإذن بعد أي انتظار آخر.
+ * `onWaiting` يُستدعى إن كان التطبيق ما زال يجهّز نفسه (حفظ ملفاته) قبل أن يقبل الاشتراك.
  */
-export async function enablePush(prefs: PushPrefs): Promise<{ state: PushState; next?: string | null }> {
+export async function enablePush(prefs: PushPrefs, onWaiting?: () => void): Promise<{ state: PushState; next?: string | null }> {
   if (!pushAvailable()) return { state: await pushState() };
   const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (perm !== 'granted') return { state: perm === 'denied' ? 'denied' : 'off' };
-  const reg = await registration();
-  if (!reg) throw new Error('no service worker');
-  const key = b64uToBytes(await vapidKey());
+
+  let reg = await registration(1500);
+  if (!reg) {
+    onWaiting?.();
+    reg = await registration(90_000);
+  }
+  if (!reg) throw new PushError('not-ready');
+
+  let key: Uint8Array<ArrayBuffer>;
+  try {
+    key = b64uToBytes(await vapidKey());
+  } catch {
+    throw new PushError('server');
+  }
+
   let sub = await reg.pushManager.getSubscription();
   if (sub && !sameKey(sub, key)) {
-    await sub.unsubscribe();
+    await sub.unsubscribe().catch(() => undefined);
     sub = null;
   }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  const r = await post('/subscribe', { subscription: sub.toJSON(), ...prefs });
-  active = true;
-  return { state: 'on', next: (r.next as string | null) ?? null };
+  // خدمة آبل للإشعارات ترفض أحياناً أول طلب: نعيد مرتين
+  for (let i = 0; !sub && i < 3; i++) {
+    try {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    } catch (e) {
+      if (i === 2) {
+        console.warn('push subscribe', e);
+        throw new PushError('push-service');
+      }
+      await sleep(1500 * (i + 1));
+    }
+  }
+  active = true; // صار للجهاز اشتراك؛ إن فشل إبلاغ الخادم الآن يعاد عند فتح التطبيق القادم (syncPush)
+  try {
+    const r = await post('/subscribe', { subscription: sub!.toJSON(), ...prefs });
+    return { state: 'on', next: (r.next as string | null) ?? null };
+  } catch {
+    throw new PushError('server');
+  }
 }
 
 /** يرسل الإعدادات الجديدة للخادم إن كان الجهاز مسجلاً (بلا طلب إذن). */
