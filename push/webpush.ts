@@ -90,6 +90,11 @@ export async function encryptPayload(sub: PushSubscriptionJSON, plaintext: Uint8
 
 /** يرسل إشعاراً ويعيد رمز الاستجابة. 404 و410 يعنيان أن الاشتراك انتهى ويجب حذفه. */
 export async function sendPush(sub: PushSubscriptionJSON, payload: unknown, keys: VapidKeys, subject: string, ttlSeconds = 3600): Promise<number> {
+  return (await sendPushDetailed(sub, payload, keys, subject, ttlSeconds)).status;
+}
+
+/** مثل sendPush، ويعيد معه سبب الرفض كما كتبته خدمة الإشعارات (مثل BadJwtToken من آبل) للسجلات. */
+export async function sendPushDetailed(sub: PushSubscriptionJSON, payload: unknown, keys: VapidKeys, subject: string, ttlSeconds = 3600): Promise<{ status: number; reason: string }> {
   const body = await encryptPayload(sub, enc.encode(JSON.stringify(payload)));
   const res = await fetch(sub.endpoint, {
     method: 'POST',
@@ -102,5 +107,6 @@ export async function sendPush(sub: PushSubscriptionJSON, payload: unknown, keys
     },
     body,
   });
-  return res.status;
+  const reason = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 200);
+  return { status: res.status, reason };
 }

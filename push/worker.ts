@@ -9,7 +9,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { isObj, nextAlert, parsePrefs, parseSubscription, payloadFor, type Prefs } from './prefs';
-import { generateVapidKeys, sendPush, type PushSubscriptionJSON, type VapidKeys } from './webpush';
+import { generateVapidKeys, sendPush, sendPushDetailed, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 
 interface Env {
   HUB: DurableObjectNamespace<Hub>;
@@ -51,6 +51,14 @@ export class Hub extends DurableObject<Env> {
       next_at INTEGER, next TEXT, updated INTEGER NOT NULL)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS subs_next ON subs(next_at)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // نتيجة آخر إرسال لكل جهاز (رمز خدمة الإشعارات ووقته) حتى نعرف هل وصل تنبيه الأذان فعلاً
+    for (const col of ['last_status INTEGER', 'last_at INTEGER']) {
+      try {
+        this.sql.exec(`ALTER TABLE subs ADD COLUMN ${col}`);
+      } catch {
+        /* العمود موجود */
+      }
+    }
   }
 
   private async keys(): Promise<VapidKeys> {
@@ -82,17 +90,21 @@ export class Hub extends DurableObject<Env> {
   }
 
   /** إشعار تجريبي فوري لجهاز مسجّل */
-  async test(endpoint: string): Promise<{ status: number }> {
+  async test(endpoint: string): Promise<{ status: number; next?: string | null }> {
     const row = this.sql.exec<Row>('SELECT * FROM subs WHERE endpoint = ?', endpoint).toArray()[0];
     if (!row) return { status: 404 };
     const status = await sendPush(JSON.parse(row.sub), { title: 'سكينة', body: 'الإشعارات تعمل. سيصلك تنبيه الأذان في وقته بإذن الله.', tag: 'test' }, await this.keys(), SUBJECT, 600);
     if (status === 404 || status === 410) this.sql.exec('DELETE FROM subs WHERE endpoint = ?', endpoint);
-    return { status };
+    else this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), endpoint);
+    // موعد التنبيه القادم لهذا الجهاز، ليتأكد المستخدم أنه مجدول فعلاً
+    return { status, next: row.next_at ? new Date(row.next_at).toISOString() : null };
   }
 
-  async stats(): Promise<{ subscribers: number; nextAt: string | null }> {
+  async stats() {
     const r = this.sql.exec<{ n: number; t: number | null }>('SELECT COUNT(*) AS n, MIN(next_at) AS t FROM subs').one();
-    return { subscribers: r.n, nextAt: r.t ? new Date(r.t).toISOString() : null };
+    const run = this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'lastRun'").toArray()[0];
+    // ملخص بلا أي بيانات شخصية: كم جهازاً أُرسل له في آخر تنبيه وبأي رموز ردّت خدمات الإشعارات
+    return { subscribers: r.n, nextAt: r.t ? new Date(r.t).toISOString() : null, lastRun: run ? JSON.parse(run.v) : null };
   }
 
   private async reschedule() {
@@ -105,33 +117,62 @@ export class Hub extends DurableObject<Env> {
     const now = Date.now();
     const due = this.sql.exec<Row>('SELECT * FROM subs WHERE next_at <= ?', now + 1000).toArray();
     const keys = due.length ? await this.keys() : null;
+    const statuses: number[] = [];
+    let skipped = 0;
     await Promise.all(
       due.map(async (row) => {
         const at = row.next_at!;
         let gone = false;
         if (row.next && now - at < STALE_MS) {
-          try {
-            const status = await sendPush(JSON.parse(row.sub), JSON.parse(row.next), keys!, SUBJECT, 30 * 60);
-            gone = status === 404 || status === 410;
-            if (status >= 400 && !gone) console.log('push failed', status, new URL(row.endpoint).host);
-          } catch (e) {
-            console.log('push error', String(e));
-          }
-        }
+          const status = await deliver(JSON.parse(row.sub), JSON.parse(row.next), keys!);
+          statuses.push(status);
+          gone = status === 404 || status === 410;
+          this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), row.endpoint);
+        } else skipped++;
         if (gone) {
           this.sql.exec('DELETE FROM subs WHERE endpoint = ?', row.endpoint);
           return;
         }
-        // التنبيه التالي بعد هذا (أو بعد الآن إن كان الخادم متأخراً)
-        const next = nextAlert(JSON.parse(row.prefs) as Prefs, new Date(Math.max(at, now - STALE_MS) + 1000));
+        // التنبيه التالي بعد هذا (أو بعد الآن إن كان الخادم متأخراً). نقرأ الإعدادات من جديد لأن الجهاز
+        // قد يكون أرسل إعدادات جديدة أثناء الإرسال، ولا نكتب فوقها إن كان قد ضبط موعده التالي بنفسه.
+        const cur = this.sql.exec<{ prefs: string; next_at: number | null }>('SELECT prefs, next_at FROM subs WHERE endpoint = ?', row.endpoint).toArray()[0];
+        if (!cur || cur.next_at !== at) return;
+        const next = nextAlert(JSON.parse(cur.prefs) as Prefs, new Date(Math.max(at, now - STALE_MS) + 1000));
         this.sql.exec(
           'UPDATE subs SET next_at = ?, next = ? WHERE endpoint = ?',
           next ? next.at.getTime() : null, next ? JSON.stringify(payloadFor(next)) : null, row.endpoint,
         );
       }),
     );
+    if (due.length) {
+      const run = { at: new Date(now).toISOString(), due: due.length, sent: statuses.length, ok: statuses.filter((s) => s >= 200 && s < 300).length, skipped, statuses };
+      console.log('alarm', JSON.stringify(run));
+      this.sql.exec("INSERT INTO meta (k, v) VALUES ('lastRun', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", JSON.stringify(run));
+    }
     await this.reschedule();
   }
+}
+
+/**
+ * إرسال تنبيه الأذان مع إعادة المحاولة. الإشعار التجريبي يعيده المستخدم بنفسه إن لم يصل، أما الأذان فيُرسل
+ * مرة واحدة في وقته: إن ردّت خدمة آبل أو جوجل بخطأ مؤقت (5xx أو 429) أو انقطع الاتصال نعيد بعد ثوانٍ.
+ * يعيد آخر رمز استجابة، أو 0 إن تعذر الاتصال كلياً.
+ */
+async function deliver(sub: PushSubscriptionJSON, payload: unknown, keys: VapidKeys): Promise<number> {
+  let status = 0;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await sendPushDetailed(sub, payload, keys, SUBJECT, 30 * 60);
+      status = r.status;
+      if (status < 400 || status === 404 || status === 410) return status;
+      console.log('push failed', status, new URL(sub.endpoint).host, r.reason);
+      if (status !== 429 && status < 500) return status; // خطأ دائم (مثل 400 أو 403): التكرار لا يفيد
+    } catch (e) {
+      console.log('push error', new URL(sub.endpoint).host, String(e));
+    }
+    await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+  }
+  return status;
 }
 
 // ——— الواجهة التي يكلّمها التطبيق ———
