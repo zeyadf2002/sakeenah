@@ -51,6 +51,8 @@ export class Hub extends DurableObject<Env> {
       next_at INTEGER, next TEXT, updated INTEGER NOT NULL)`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS subs_next ON subs(next_at)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    // إشعار تجريبي مؤجّل: يُرسل من طريق الأذان نفسه (المنبّه) والتطبيق مقفل
+    this.sql.exec('CREATE TABLE IF NOT EXISTS oneoff (endpoint TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     // نتيجة آخر إرسال لكل جهاز (رمز خدمة الإشعارات ووقته) حتى نعرف هل وصل تنبيه الأذان فعلاً
     for (const col of ['last_status INTEGER', 'last_at INTEGER']) {
       try {
@@ -89,15 +91,23 @@ export class Hub extends DurableObject<Env> {
     await this.reschedule();
   }
 
-  /** إشعار تجريبي فوري لجهاز مسجّل */
-  async test(endpoint: string): Promise<{ status: number; next?: string | null }> {
-    const row = this.sql.exec<Row>('SELECT * FROM subs WHERE endpoint = ?', endpoint).toArray()[0];
+  /** إشعار تجريبي لجهاز مسجّل: فوري، أو بعد `delay` ثانية من طريق الأذان نفسه ليجرّبه المستخدم والتطبيق مقفل */
+  async test(endpoint: string, delay = 0): Promise<{ status: number; next?: string | null; at?: string; lastAt?: string | null; lastStatus?: number | null }> {
+    const row = this.sql.exec<Row & { last_at: number | null; last_status: number | null }>('SELECT * FROM subs WHERE endpoint = ?', endpoint).toArray()[0];
     if (!row) return { status: 404 };
+    // آخر تنبيه أذان أُرسل لهذا الجهاز ورد خدمة الإشعارات عليه، قبل أن يكتب فوقه هذا التجريبي
+    const last = { lastAt: row.last_at ? new Date(row.last_at).toISOString() : null, lastStatus: row.last_status ?? null };
+    if (delay > 0) {
+      const at = Date.now() + delay * 1000;
+      this.sql.exec('INSERT INTO oneoff (endpoint, at) VALUES (?, ?) ON CONFLICT(endpoint) DO UPDATE SET at = excluded.at', endpoint, at);
+      await this.reschedule();
+      return { status: 202, at: new Date(at).toISOString(), next: row.next_at ? new Date(row.next_at).toISOString() : null, ...last };
+    }
     const status = await sendPush(JSON.parse(row.sub), { title: 'سكينة', body: 'الإشعارات تعمل. سيصلك تنبيه الأذان في وقته بإذن الله.', tag: 'test' }, await this.keys(), SUBJECT, 600);
     if (status === 404 || status === 410) this.sql.exec('DELETE FROM subs WHERE endpoint = ?', endpoint);
     else this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), endpoint);
     // موعد التنبيه القادم لهذا الجهاز، ليتأكد المستخدم أنه مجدول فعلاً
-    return { status, next: row.next_at ? new Date(row.next_at).toISOString() : null };
+    return { status, next: row.next_at ? new Date(row.next_at).toISOString() : null, ...last };
   }
 
   async stats() {
@@ -108,7 +118,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   private async reschedule() {
-    const t = this.sql.exec<{ t: number | null }>('SELECT MIN(next_at) AS t FROM subs').one().t;
+    const t = this.sql.exec<{ t: number | null }>('SELECT MIN(t) AS t FROM (SELECT MIN(next_at) AS t FROM subs UNION ALL SELECT MIN(at) FROM oneoff)').one().t;
     if (t == null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(t);
   }
@@ -116,7 +126,18 @@ export class Hub extends DurableObject<Env> {
   async alarm() {
     const now = Date.now();
     const due = this.sql.exec<Row>('SELECT * FROM subs WHERE next_at <= ?', now + 1000).toArray();
-    const keys = due.length ? await this.keys() : null;
+    const tests = this.sql.exec<{ endpoint: string; sub: string }>(
+      'SELECT o.endpoint, s.sub FROM oneoff o JOIN subs s ON s.endpoint = o.endpoint WHERE o.at <= ?', now + 1000,
+    ).toArray();
+    this.sql.exec('DELETE FROM oneoff WHERE at <= ?', now + 1000);
+    const keys = due.length || tests.length ? await this.keys() : null;
+    await Promise.all(
+      tests.map(async (t) => {
+        const status = await deliver(JSON.parse(t.sub), { title: 'سكينة', body: 'تجربة إشعار الأذان والتطبيق مقفل: إن رأيت هذا فالأذان سيصلك في وقته.', tag: 'test-closed', kind: 'adhan' }, keys!);
+        console.log('delayed test', status, new URL(t.endpoint).host);
+        this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), t.endpoint);
+      }),
+    );
     const statuses: number[] = [];
     let skipped = 0;
     await Promise.all(
@@ -215,7 +236,10 @@ export default {
         await hub.unsubscribe(sub.endpoint);
         return json({ ok: true });
       case '/test':
-        return json(await hub.test(sub.endpoint));
+      {
+        const d = isObj(body) && typeof body.delay === 'number' && Number.isFinite(body.delay) ? Math.round(body.delay) : 0;
+        return json(await hub.test(sub.endpoint, Math.min(Math.max(d, 0), 600)));
+      }
       default:
         return json({ error: 'not found' }, 404);
     }
