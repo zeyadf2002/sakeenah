@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { minutesLabel, planAlerts, type AlertSettings, type FardKey } from '../lib/alerts';
-import { arNum, fmtWeekdayDate } from '../lib/format';
+import { arNum, fmtTime, fmtWeekdayDate } from '../lib/format';
 import {
   checkAlertPermission,
   exactAlarmsAllowed,
@@ -61,10 +61,18 @@ export function AlertSettingsSection() {
     }
   };
 
-  const sendTest = async () => {
+  const sendTest = async (delaySeconds = 0) => {
     setBusy(true);
     try {
-      toast((await testPush()) ? 'أُرسل إشعار تجريبي، سيظهر خلال ثوانٍ' : 'لم يصل الإشعار التجريبي. اضغط «تفعيل الإشعارات» مرة أخرى');
+      const r = await testPush(delaySeconds);
+      const next = r.next && prayerConfig ? ` التنبيه القادم ${fmtWeekdayDate(new Date(r.next), prayerConfig.tz)} الساعة ${fmtTime(new Date(r.next), prayerConfig.tz)}.` : '';
+      toast(
+        !r.ok
+          ? 'لم يصل الإشعار التجريبي. اضغط «تفعيل الإشعارات» مرة أخرى'
+          : delaySeconds
+            ? 'اقفل التطبيق الآن واقفل الشاشة، يصلك إشعار بعد دقيقة كما يصل الأذان.' + next
+            : 'أُرسل إشعار تجريبي، سيظهر خلال ثوانٍ.' + next + (r.lastAt && prayerConfig ? ` آخر إشعار أُرسل لجهازك ${fmtTime(new Date(r.lastAt), prayerConfig.tz)}.` : ''),
+      );
     } catch {
       toast('تعذّر الاتصال بخادم الإشعارات');
     } finally {
@@ -128,7 +136,7 @@ export function AlertSettingsSection() {
         </p>
       )}
 
-      {!isNative && <WebPushNote state={push} enabled={a.enabled} hasLocation={!!prayerConfig} busy={busy} onEnable={turnOnPush} onTest={sendTest} />}
+      {!isNative && <WebPushNote state={push} enabled={a.enabled} hasLocation={!!prayerConfig} busy={busy} onEnable={turnOnPush} onTest={() => sendTest()} onTestClosed={() => sendTest(60)} />}
 
       {a.enabled && (
         <>
@@ -206,7 +214,7 @@ export function AlertSettingsSection() {
   );
 }
 
-function WebPushNote(props: { state: PushState; enabled: boolean; hasLocation: boolean; busy: boolean; onEnable: () => void; onTest: () => void }) {
+function WebPushNote(props: { state: PushState; enabled: boolean; hasLocation: boolean; busy: boolean; onEnable: () => void; onTest: () => void; onTestClosed: () => void }) {
   const { state, enabled } = props;
   if (!PUSH_URL || state === 'unsupported') {
     return <p className="setting-row__hint">في هذا المتصفح يصل التنبيه فقط والتطبيق مفتوح.</p>;
@@ -232,6 +240,9 @@ function WebPushNote(props: { state: PushState; enabled: boolean; hasLocation: b
         <p>الإشعارات مفعّلة على هذا الجهاز، وتصلك ولو كان التطبيق مغلقاً.</p>
         <button className="btn btn--small" disabled={props.busy} onClick={props.onTest}>
           جرّب الإشعار الآن
+        </button>{' '}
+        <button className="btn btn--small" disabled={props.busy} onClick={props.onTestClosed}>
+          جرّب والتطبيق مقفل
         </button>
       </div>
     );

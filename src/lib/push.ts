@@ -214,10 +214,14 @@ export async function disablePush(): Promise<void> {
   await sub.unsubscribe().catch(() => undefined);
 }
 
-/** إشعار تجريبي فوري من الخادم */
-export async function testPush(): Promise<boolean> {
+/**
+ * إشعار تجريبي من الخادم. بلا تأخير يصل فوراً والتطبيق مفتوح؛ مع `delaySeconds` يرسله الخادم من طريق الأذان
+ * نفسه بعد المدة، ليقفل المستخدم التطبيق ويتأكد أن الإشعار يصل كما سيصل الأذان.
+ */
+export async function testPush(delaySeconds = 0): Promise<{ ok: boolean; next: string | null; lastAt: string | null }> {
   const sub = await (await registration(3000))?.pushManager.getSubscription();
-  if (!sub) return false;
-  const r = await post('/test', { subscription: sub.toJSON() });
-  return typeof r.status === 'number' && r.status < 300;
+  if (!sub) return { ok: false, next: null, lastAt: null };
+  const r = await post('/test', { subscription: sub.toJSON(), delay: delaySeconds });
+  const str = (v: unknown) => (typeof v === 'string' ? v : null);
+  return { ok: typeof r.status === 'number' && r.status < 300, next: str(r.next), lastAt: str(r.lastAt) };
 }
