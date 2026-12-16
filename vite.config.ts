@@ -36,6 +36,8 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         // إشعارات الأذان من خادم سكينة والتطبيق مغلق (public/push-sw.js)
         importScripts: ['push-sw.js'],
+        // صفحة رابط البايو /go تُخدم كما هي ولا يستبدلها التطبيق (حتى لمن زار الموقع من قبل)
+        navigateFallbackDenylist: [/^\/go(\/|$)/],
       },
     }),
   ],

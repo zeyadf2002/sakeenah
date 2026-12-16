@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#34407A" />
+<meta name="description" content="حمّل تطبيق سكينة: مواقيت الصلاة، والقرآن الكريم، واتجاه القبلة، والأذكار. أندرويد من Google Play، وآيفون من المتصفح." />
+<meta property="og:title" content="سكينة | مواقيت الصلاة والقرآن والأذكار" />
+<meta property="og:description" content="أندرويد من Google Play، وآيفون من المتصفح مجاناً." />
+<meta property="og:image" content="https://sakeenahapp.net/pwa-512x512.png" />
+<link rel="icon" href="../icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="../apple-touch-icon-180x180.png" />
+<title>حمّل سكينة</title>
+<script>
+  // رابط واحد للبايو: أندرويد إلى Google Play، وآيفون والكمبيوتر إلى نسخة الويب.
+  // في متصفح تيك توك وأمثاله على آيفون لا نحوّل تلقائياً، لأن «إضافة إلى الشاشة الرئيسية» تحتاج Safari.
+  (function () {
+    var PLAY = 'https://play.google.com/store/apps/details?id=com.alphamedi.sakeenah';
+    var WEB = 'https://sakeenahapp.net/';
+    var ua = navigator.userAgent || '';
+    var android = /Android/i.test(ua);
+    var ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var inApp = /musical_ly|BytedanceWebview|TikTok|Instagram|FBAN|FBAV|Snapchat|Twitter|Line\//i.test(ua);
+    var stay = /[?&]stay\b/.test(location.search);
+    window.__sakeenah = { android: android, ios: ios, inApp: inApp };
+    if (stay) return;
+    if (android) location.replace(PLAY);
+    else if (!(ios && inApp)) location.replace(WEB);
+  })();
+</script>
+<style>
+  :root { color-scheme: light dark; --ink: #1c2321; --ink-2: #55605a; --paper: #fafaf7; --card: #ffffff; --line: #e3e5df; --accent: #34407a; --on-accent: #ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e8e9ef; --ink-2: #aeb2c3; --paper: #12162a; --card: #1a1f38; --line: #2a3050; --accent: #a9b3f0; --on-accent: #12162a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--paper); color: var(--ink); font: 17px/1.7 system-ui, 'Segoe UI', Tahoma, sans-serif; padding: 24px 18px calc(24px + env(safe-area-inset-bottom)); }
+  main { width: 100%; max-width: 420px; text-align: center; }
+  .icon { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 6px 20px rgba(39, 48, 106, .25); }
+  h1 { font-size: 30px; margin: 14px 0 2px; }
+  .lead { color: var(--ink-2); margin: 0 0 26px; font-size: 16px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 15px 18px; margin: 0 0 12px; border-radius: 14px; font-size: 17px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .btn--primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  .btn small { display: block; font-weight: 400; font-size: 13px; opacity: .8; }
+  .btn svg { width: 24px; height: 24px; flex: none; }
+  .hint { display: none; text-align: right; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin: 0 0 18px; font-size: 15px; }
+  .hint b { color: var(--accent); }
+  .show-hint .hint { display: block; }
+  .foot { color: var(--ink-2); font-size: 13px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="../pwa-192x192.png" alt="" width="96" height="96" />
+  <h1>سكينة</h1>
+  <p class="lead">مواقيت الصلاة، والقرآن الكريم، واتجاه القبلة، والأذكار</p>
+
+  <div class="hint" id="hint">
+    على آيفون: اضغط <b>⋯</b> أعلى الشاشة ثم <b>«فتح في المتصفح»</b>، وبعدها من Safari اختر <b>مشاركة ← «إضافة إلى الشاشة الرئيسية»</b> ليصير سكينة تطبيقاً على جوالك.
+  </div>
+
+  <a class="btn" id="android" href="https://play.google.com/store/apps/details?id=com.alphamedi.sakeenah">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.6 2.2c-.3.3-.4.7-.4 1.2v17.2c0 .5.1.9.4 1.2l9.6-9.8-9.6-9.8zm10.6 10.8 2.7 2.8-11.4 6.5c-.4.2-.8.3-1.1.2l9.8-9.5zm0-2L4.4 1.5c.3-.1.7 0 1.1.2l11.4 6.5-2.7 2.8zm3.9 4.1-3.2-3.1 3.2-3.1 3 1.7c.9.5.9 1.8 0 2.3l-3 2.2z"/></svg>
+    <span>أندرويد<small>حمّله من Google Play</small></span>
+  </a>
+  <a class="btn" id="iphone" href="https://sakeenahapp.net/">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.4 2-3.5 2-3.6-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.8-.9-3-.8c-1.5 0-3 .9-3.7 2.3-1.6 2.8-.4 6.9 1.1 9.1.8 1.1 1.7 2.3 2.9 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7 2-1.1 2.8-2.2c.9-1.3 1.2-2.5 1.2-2.6 0 0-2.4-.9-2.4-3.6zM14.1 5.6c.6-.8 1.1-1.8 1-2.9-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.8 1 .1 2.1-.5 2.7-1.3z"/></svg>
+    <span>آيفون والكمبيوتر<small>افتحه من المتصفح مجاناً</small></span>
+  </a>
+
+  <p class="foot">sakeenahapp.net</p>
+</main>
+<script>
+  // الزر المناسب لجهاز الزائر يظهر أولاً وبلون التطبيق
+  (function () {
+    var d = window.__sakeenah || {};
+    var a = document.getElementById('android');
+    var i = document.getElementById('iphone');
+    if (d.android) { a.classList.add('btn--primary'); }
+    else { i.classList.add('btn--primary'); a.parentNode.insertBefore(i, a); }
+    if (d.ios && d.inApp) document.body.classList.add('show-hint');
+  })();
+</script>
+</body>
+</html>
