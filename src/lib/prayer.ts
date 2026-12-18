@@ -107,7 +107,10 @@ export function timesForDay(cfg: PrayerConfig, day: { y: number; m: number; d: n
   const params = CalculationMethod[cfg.method]();
   params.madhab = cfg.madhab === 'hanafi' ? Madhab.Hanafi : Madhab.Shafi;
   params.highLatitudeRule = HighLatitudeRule.recommended(coords);
-  for (const k of PRAYER_KEYS) params.adjustments[k] = cfg.adjust[k] ?? 0;
+  // أم القرى: دقيقة احتياط (تمكين) للصلوات الخمس كما في التطبيقات السعودية المعتمدة، حتى لا يسبق الأذان وقته.
+  // الشروق بلا احتياط لأنه نهاية وقت الفجر.
+  const safety = cfg.method === 'UmmAlQura' ? 1 : 0;
+  for (const k of PRAYER_KEYS) params.adjustments[k] = (cfg.adjust[k] ?? 0) + (k === 'sunrise' ? 0 : safety);
 
   // adhan تقرأ اليوم من مكوّنات التاريخ المحلية، لذلك نبني التاريخ من يوم الموقع نفسه
   const pt = new PrayerTimes(coords, new Date(day.y, day.m - 1, day.d), params);
@@ -118,7 +121,7 @@ export function timesForDay(cfg: PrayerConfig, day: { y: number; m: number; d: n
   }
   // العصر من حسابنا لا من المكتبة (السبب في asr.ts). نقرّب للأعلى بهامش 5 ثوانٍ حتى لا يسبق الأذان وقته
   const exact = asrMoment(pt.dhuhr.getTime(), cfg.lat, cfg.lng, cfg.madhab === 'hanafi' ? 2 : 1);
-  const asr = exact == null ? pt.asr : new Date(Math.ceil((exact + 5000) / 60_000) * 60_000 + (cfg.adjust.asr ?? 0) * 60_000);
+  const asr = exact == null ? pt.asr : new Date(Math.ceil((exact + 5000) / 60_000) * 60_000 + ((cfg.adjust.asr ?? 0) + safety) * 60_000);
   return { fajr: pt.fajr, sunrise: pt.sunrise, dhuhr: pt.dhuhr, asr, maghrib: pt.maghrib, isha };
 }
 

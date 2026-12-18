@@ -36,12 +36,21 @@ function expectTimes(c: PrayerConfig, day: { y: number; m: number; d: number }, 
 
 describe('مواقيت الصلاة', () => {
   it('مكة - أم القرى', () => {
-    expectTimes(cfg(21.4225, 39.8262, 'Asia/Riyadh', 'UmmAlQura'), { y: 2026, m: 11, d: 26 }, '05:18 06:38 12:08 15:16 17:37 19:07');
+    expectTimes(cfg(21.4225, 39.8262, 'Asia/Riyadh', 'UmmAlQura'), { y: 2026, m: 11, d: 26 }, '05:19 06:38 12:09 15:17 17:38 19:08');
+  });
+
+  it('أم القرى: دقيقة احتياط للصلوات الخمس، والشروق بلا احتياط', () => {
+    const day = { y: 2026, m: 12, d: 18 };
+    const uq = timesForDay(cfg(18.3, 42.7333, 'Asia/Riyadh', 'UmmAlQura'), day);
+    const mwl = timesForDay(cfg(18.3, 42.7333, 'Asia/Riyadh', 'MuslimWorldLeague'), day);
+    expect(uq.sunrise.getTime()).toBe(mwl.sunrise.getTime());
+    expect((uq.maghrib.getTime() - mwl.maghrib.getTime()) / 60000).toBe(1);
+    expect((uq.asr.getTime() - mwl.asr.getTime()) / 60000).toBe(1);
   });
 
   it('مكة - أم القرى في رمضان (العشاء بعد المغرب بساعتين)', () => {
     const c = cfg(21.4225, 39.8262, 'Asia/Riyadh', 'UmmAlQura');
-    expectTimes(c, { y: 2026, m: 3, d: 1 }, '05:25 06:41 12:33 15:55 18:25 20:25');
+    expectTimes(c, { y: 2026, m: 3, d: 1 }, '05:26 06:41 12:34 15:56 18:26 20:26');
     const t = timesForDay(c, { y: 2026, m: 3, d: 1 });
     expect((t.isha.getTime() - t.maghrib.getTime()) / 60000).toBe(120);
   });
