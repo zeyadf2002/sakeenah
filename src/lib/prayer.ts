@@ -186,4 +186,10 @@ export function adhkarDay(period: 'morning' | 'evening', s: Schedule | null, tz:
   return period === 'evening' && beforeFajr ? addDays(today, -1) : today;
 }
 
+/** وقت سورة الكهف: من مغرب الخميس (ليلة الجمعة) إلى مغرب الجمعة. */
+export function isKahfTime(s: Schedule, tz: string, now: Date = new Date()): boolean {
+  const afterMaghrib = now.getTime() >= s.today.maghrib.getTime();
+  return weekdayIn(now, tz) === (afterMaghrib ? 4 : 5);
+}
+
 export const prayerLabel = (k: PrayerKey, isFriday: boolean) => (k === 'dhuhr' && isFriday ? 'الجمعة' : PRAYER_NAMES[k]);

@@ -8,7 +8,7 @@ import { arNum, fmtCountdown, fmtHijri, fmtTime, fmtWeekdayDate } from '../lib/f
 import { cityToLocation, locateMe, useNow } from '../lib/hooks';
 import { PLAY_URL } from '../lib/links';
 import { isNative } from '../lib/native';
-import { adhkarPeriod, defaultMadhabFor, defaultMethodFor, METHODS, PRAYER_KEYS, prayerLabel, schedule, type PrayerConfig, type Schedule } from '../lib/prayer';
+import { adhkarPeriod, defaultMadhabFor, defaultMethodFor, isKahfTime, METHODS, PRAYER_KEYS, prayerLabel, schedule, type PrayerConfig, type Schedule } from '../lib/prayer';
 import { go } from '../lib/router';
 import { useSettings } from '../lib/settings';
 import { readStored } from '../lib/storage';
@@ -92,7 +92,7 @@ export function PrayerScreen() {
         })}
       </ol>
 
-      <NextSteps s={s} now={now} />
+      <NextSteps s={s} now={now} tz={tz} />
 
       <p className="method-note">
         طريقة الحساب: {methodLabel}.{' '}
@@ -163,15 +163,15 @@ const trackAppClick = () => {
 };
 
 /** خطوة واحدة واضحة بعد المواقيت: القراءة، ثم أذكار الوقت. */
-function NextSteps({ s, now }: { s: Schedule; now: Date }) {
+function NextSteps({ s, now, tz }: { s: Schedule; now: Date; tz: string }) {
   const { data: index } = useData<SurahMeta[]>('quran/index.json');
   const [last] = useState(() => readStored<{ s: number; a: number } | null>('quran:last', null));
   const lastMeta = last && index?.[last.s - 1];
   const period = adhkarPeriod(s, now);
   const read = lastMeta
     ? { title: 'كمّل قراءتك', sub: `سورة ${lastMeta.name}، الآية ${arNum(last.a)}`, to: `/quran/${last.s}/${last.a}` }
-    : s.isFriday
-      ? { title: 'اقرأ سورة الكهف', sub: 'سورة يوم الجمعة', to: '/quran/18' }
+    : isKahfTime(s, tz, now)
+      ? { title: 'اقرأ سورة الكهف', sub: s.isFriday ? 'سورة يوم الجمعة' : 'سورة ليلة الجمعة', to: '/quran/18' }
       : { title: 'اقرأ ورد اليوم', sub: 'ابدأ من أول المصحف', to: '/quran/1' };
   return (
     <div className="steps">

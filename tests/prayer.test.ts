@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { solarNoon, sunAltitude } from '../src/lib/asr';
 import { deviceTimeZone } from '../src/lib/format';
-import { adhkarDay, adhkarPeriod, NO_ADJUST, schedule, timesForDay, type MethodKey, type PrayerConfig } from '../src/lib/prayer';
+import { adhkarDay, adhkarPeriod, isKahfTime, NO_ADJUST, schedule, timesForDay, type MethodKey, type PrayerConfig } from '../src/lib/prayer';
 import { qiblaBearing, angleDiff } from '../src/lib/qibla';
 
 const cfg = (lat: number, lng: number, tz: string, method: MethodKey): PrayerConfig => ({
@@ -120,6 +120,25 @@ describe('مواقيت الصلاة', () => {
     expect(s.isFriday).toBe(true);
     expect(s.period).toBe('morning');
     expect(s.sunProgress).toBeGreaterThan(0);
+  });
+});
+
+describe('وقت سورة الكهف', () => {
+  const riyadh = cfg(24.7136, 46.6753, 'Asia/Riyadh', 'UmmAlQura');
+  const kahf = (now: Date) => isKahfTime(schedule(riyadh, now), riyadh.tz, now);
+  // الساعة بتوقيت الرياض، نوفمبر 2026: الأربعاء 25، الخميس 26، الجمعة 27، السبت 28
+  const at = (d: number, h: number, m = 0) => new Date(Date.UTC(2026, 10, d, h - 3, m));
+
+  it('من مغرب الخميس إلى مغرب الجمعة فقط', () => {
+    expect([at(25, 20), at(26, 9), at(26, 16, 45)].map(kahf)).toEqual([false, false, false]);
+    expect([at(26, 17, 30), at(26, 23, 59), at(27, 0, 1), at(27, 9), at(27, 16, 45)].map(kahf)).toEqual([true, true, true, true, true]);
+    expect([at(27, 17, 30), at(27, 23), at(28, 9)].map(kahf)).toEqual([false, false, false]);
+  });
+
+  it('يتبدّل عند المغرب بالضبط', () => {
+    const thu = timesForDay(riyadh, { y: 2026, m: 11, d: 26 }).maghrib.getTime();
+    const fri = timesForDay(riyadh, { y: 2026, m: 11, d: 27 }).maghrib.getTime();
+    expect([thu - 1000, thu, fri - 1000, fri].map((t) => kahf(new Date(t)))).toEqual([false, true, true, false]);
   });
 });
 
