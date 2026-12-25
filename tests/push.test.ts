@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALERTS } from '../src/lib/alerts';
-import { nextAlert, parsePrefs, parseSubscription } from '../push/prefs';
+import { nextAlert, parsePrefs, parseSubscription, payloadFor, pushMessage } from '../push/prefs';
 import { b64u, concat, encryptPayload, fromB64u, generateVapidKeys, vapidAuthorization } from '../push/webpush';
 
 const enc = new TextEncoder();
@@ -82,5 +82,16 @@ describe('ما يرسله التطبيق لخادم الإشعارات', () => {
     const b = nextAlert(prefs, new Date(a.at.getTime() + 1000))!;
     expect(b.prayer).toBe('dhuhr');
     expect(nextAlert({ ...prefs, alerts: { ...prefs.alerts, enabled: false } }, new Date())).toBeNull();
+  });
+
+  it('رسالة الأذان يعرضها الآيفون بنفسه، وتبقى مفهومة لعامل الخدمة الحالي', () => {
+    const p = payloadFor(nextAlert(parsePrefs(body)!, new Date('2026-12-10T17:00:00Z'))!);
+    const m = pushMessage(p);
+    expect(m).toMatchObject(p);
+    // الشروط التي يعتبر بها المتصفح الرسالة تصريحية (Push API §3.3)
+    expect(m.web_push).toBe(8030);
+    expect(m.notification.title).toBe('حان وقت صلاة الفجر');
+    expect(m.notification.body).toBe(p.body);
+    expect(new URL(m.notification.navigate).origin).toBe('https://sakeenahapp.net');
   });
 });

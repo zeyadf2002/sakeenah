@@ -17,6 +17,30 @@ export function payloadFor(a: PlannedAlert) {
   return { title: a.title, body: a.body, tag: String(a.id), kind: a.kind };
 }
 
+export interface AlertPayload {
+  title: string;
+  body: string;
+  tag: string;
+  kind?: PlannedAlert['kind'];
+}
+
+/** الصفحة التي تُفتح عند الضغط على الإشعار */
+const APP_URL = 'https://sakeenahapp.net/';
+
+/**
+ * الرسالة كما تُرسل للجهاز، بصيغتين معاً:
+ * - `web_push: 8030` (Declarative Web Push، iOS 18.4 فأحدث): يعرض النظام الإشعار بنفسه دون تشغيل عامل الخدمة،
+ *   فلا يضيع إن حذفه الآيفون أو لم يشغّله.
+ * - title/body/tag/kind في الأعلى: لما لا يعرف الصيغة الأولى، ويعرضها public/push-sw.js كالسابق.
+ */
+export function pushMessage(p: AlertPayload) {
+  return {
+    ...p,
+    web_push: 8030,
+    notification: { title: p.title, body: p.body, tag: p.tag, lang: 'ar', dir: 'rtl', silent: false, navigate: APP_URL },
+  };
+}
+
 // ——— التحقق من المدخلات ———
 
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
