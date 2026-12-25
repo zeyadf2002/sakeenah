@@ -1,0 +1,12 @@
+// موقع سكينة (مجلد dist/) على Cloudflare Workers، بالخطة المجانية.
+// خادم الإشعارات له إعداد منفصل: wrangler.jsonc
+// النشر: npm run build ثم npx wrangler deploy -c wrangler.web.jsonc
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sakeenah-web",
+  "main": "web/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/sounds/*"] },
+  "workers_dev": true,
+  "preview_urls": false
+}

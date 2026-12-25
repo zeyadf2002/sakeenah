@@ -29,5 +29,20 @@
         document.body.appendChild(s);
       })();
     </script>
+    <!-- Google Analytics لنسخة الويب الرسمية فقط. Netlify يضيفه من إعداداته، فلا نحمّله مرتين إن كان موجوداً -->
+    <script>
+      (function () {
+        var h = location.hostname;
+        if ((h !== 'sakeenahapp.net' && h !== 'www.sakeenahapp.net') || window.gtag) return;
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag('js', new Date());
+        window.gtag('config', 'G-DYX33YRMMJ');
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-DYX33YRMMJ';
+        document.head.appendChild(s);
+      })();
+    </script>
   </body>
 </html>
