@@ -194,6 +194,9 @@ function Reader({ surah, ayah }: { surah: number; ayah?: number }) {
   useEffect(() => {
     if (!data || !bodyRef.current) return;
     let timer = 0;
+    // إذا فُتحت السورة على آية محددة نحفظها هي، ولا نغيّرها حتى يمرّر القارئ فعلاً (وإلا رجع الموضع آية أو آيتين كل مرة)
+    const openedAt = window.scrollY;
+    let moved = !ayah;
     const visible = new Set<number>();
     const io = new IntersectionObserver(
       (entries) => {
@@ -204,13 +207,14 @@ function Reader({ surah, ayah }: { surah: number; ayah?: number }) {
         }
         window.clearTimeout(timer);
         timer = window.setTimeout(() => {
-          if (visible.size) setLast({ s: surah, a: Math.min(...visible) });
+          moved ||= Math.abs(window.scrollY - openedAt) > 40;
+          if (moved && visible.size) setLast({ s: surah, a: Math.min(...visible) });
         }, 600);
       },
       { rootMargin: '-25% 0px -50% 0px' },
     );
     bodyRef.current.querySelectorAll<HTMLElement>('.ayah').forEach((el) => io.observe(el));
-    if (!ayah) setLast({ s: surah, a: 1 });
+    setLast({ s: surah, a: ayah ?? 1 });
     return () => {
       io.disconnect();
       window.clearTimeout(timer);

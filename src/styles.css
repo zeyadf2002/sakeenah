@@ -1319,3 +1319,140 @@ button {
 :root:has(#nl-badge-frame) {
   --host-badge: 64px;
 }
+
+/* ============ الصفحة الرئيسية: المدينة، جدول اليوم، الخطوة التالية ============ */
+.city-prompt {
+  margin: 14px 16px 0;
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--sun) 20%, var(--surface));
+}
+
+.city-prompt__title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 4px 11px;
+  border: 1.5px solid var(--stone);
+  border-radius: 22px;
+  background: var(--surface);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.chip--alt {
+  border-color: var(--dusk);
+  color: var(--dusk);
+}
+
+.day {
+  list-style: none;
+  margin: 14px 10px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.day__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 9px 0 7px;
+  border-radius: 14px;
+  line-height: 1.45;
+}
+
+.day__name {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.day__at {
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.day__half {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.day__item[data-passed] .day__at {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+.day__item[data-next] {
+  background: var(--dusk);
+}
+
+.day__item[data-next] span {
+  color: var(--dusk-ink);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 0;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 68px;
+  padding: 9px 16px;
+  border: 1.5px solid var(--stone);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: start;
+}
+
+.step svg {
+  flex-shrink: 0;
+}
+
+.step--main {
+  background: var(--dusk);
+  border-color: var(--dusk);
+  color: var(--dusk-ink);
+}
+
+.step__text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.45;
+}
+
+.step__title {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.step__sub {
+  font-size: 15px;
+  opacity: 0.8;
+}
+
+.step--app {
+  border-color: transparent;
+  background: var(--dusk-soft);
+  text-decoration: none;
+  color: inherit;
+}

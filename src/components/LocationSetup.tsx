@@ -60,7 +60,7 @@ export function LocationSetup({ onDone }: { onDone?: () => void }) {
   );
 }
 
-function CityPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: (typeof CITIES)[number]) => void }) {
+export function CityPicker({ onClose, onPick }: { onClose: () => void; onPick: (c: (typeof CITIES)[number]) => void }) {
   const [q, setQ] = useState('');
   const list = useMemo(() => {
     const k = normalizeArabic(q);
