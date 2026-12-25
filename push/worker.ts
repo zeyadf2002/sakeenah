@@ -8,7 +8,7 @@
 // مفاتيح VAPID تُنشأ تلقائياً عند أول طلب وتُحفظ فيه، فلا يحتاج النشر أي أسرار أو إعدادات.
 
 import { DurableObject } from 'cloudflare:workers';
-import { isObj, nextAlert, parsePrefs, parseSubscription, payloadFor, type Prefs } from './prefs';
+import { isObj, nextAlert, parsePrefs, parseSubscription, payloadFor, pushMessage, type AlertPayload, type Prefs } from './prefs';
 import { generateVapidKeys, sendPush, sendPushDetailed, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 
 interface Env {
@@ -103,7 +103,7 @@ export class Hub extends DurableObject<Env> {
       await this.reschedule();
       return { status: 202, at: new Date(at).toISOString(), next: row.next_at ? new Date(row.next_at).toISOString() : null, ...last };
     }
-    const status = await sendPush(JSON.parse(row.sub), { title: 'سكينة', body: 'الإشعارات تعمل. سيصلك تنبيه الأذان في وقته بإذن الله.', tag: 'test' }, await this.keys(), SUBJECT, 600);
+    const status = await sendPush(JSON.parse(row.sub), pushMessage({ title: 'سكينة', body: 'الإشعارات تعمل. سيصلك تنبيه الأذان في وقته بإذن الله.', tag: 'test' }), await this.keys(), SUBJECT, 600);
     if (status === 404 || status === 410) this.sql.exec('DELETE FROM subs WHERE endpoint = ?', endpoint);
     else this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), endpoint);
     // موعد التنبيه القادم لهذا الجهاز، ليتأكد المستخدم أنه مجدول فعلاً
@@ -179,11 +179,11 @@ export class Hub extends DurableObject<Env> {
  * مرة واحدة في وقته: إن ردّت خدمة آبل أو جوجل بخطأ مؤقت (5xx أو 429) أو انقطع الاتصال نعيد بعد ثوانٍ.
  * يعيد آخر رمز استجابة، أو 0 إن تعذر الاتصال كلياً.
  */
-async function deliver(sub: PushSubscriptionJSON, payload: unknown, keys: VapidKeys): Promise<number> {
+async function deliver(sub: PushSubscriptionJSON, payload: AlertPayload, keys: VapidKeys): Promise<number> {
   let status = 0;
   for (let i = 0; i < 3; i++) {
     try {
-      const r = await sendPushDetailed(sub, payload, keys, SUBJECT, 30 * 60);
+      const r = await sendPushDetailed(sub, pushMessage(payload), keys, SUBJECT, 30 * 60);
       status = r.status;
       if (status < 400 || status === 404 || status === 410) return status;
       console.log('push failed', status, new URL(sub.endpoint).host, r.reason);
