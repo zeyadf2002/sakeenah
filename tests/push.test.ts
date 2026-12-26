@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ALERTS } from '../src/lib/alerts';
-import { nextAlert, parsePrefs, parseSubscription, payloadFor, pushMessage } from '../push/prefs';
-import { b64u, concat, encryptPayload, fromB64u, generateVapidKeys, vapidAuthorization } from '../push/webpush';
+import { isPushEndpoint, nextAlert, parsePrefs, parseSubscription, payloadFor, pushMessage } from '../push/prefs';
+import { b64u, concat, encryptPayload, fromB64u, generateVapidKeys, validDeviceKey, vapidAuthorization } from '../push/webpush';
 
 const enc = new TextEncoder();
 
@@ -71,6 +71,29 @@ describe('ما يرسله التطبيق لخادم الإشعارات', () => {
     const p256dh = b64u(new Uint8Array(65).fill(4));
     const auth = b64u(new Uint8Array(16));
     expect(parseSubscription({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh, auth } })).not.toBeNull();
+  });
+
+  it('لا يرسل إلا لخدمات الإشعارات المعروفة', () => {
+    for (const ok of ['https://web.push.apple.com/QAbc', 'https://fcm.googleapis.com/fcm/send/abc:def', 'https://fcm.googleapis.com/wp/abc', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-by3p.notify.windows.com/w/?token=x'])
+      expect(isPushEndpoint(ok), ok).toBe(true);
+    for (const bad of ['http://web.push.apple.com/x', 'https://evil.com/x', 'https://127.0.0.1/x', 'https://web.push.apple.com.evil.com/x', 'https://evilpush.apple.com/x', 'https://web.push.apple.com@evil.com/x', 'https://web.push.apple.com:8443/x', 'https://storage.googleapis.com/x', 'not a url'])
+      expect(isPushEndpoint(bad), bad).toBe(false);
+  });
+
+  it('لا يحفظ الموقع الدقيق: يقرّبه إلى نحو كيلومتر، ولا يتغير الأذان أكثر من دقيقة', () => {
+    const exact = { ...prayer, lat: 18.216432, lng: 42.505361 };
+    const p = parsePrefs({ ...body, prayer: exact })!;
+    expect([p.prayer.lat, p.prayer.lng]).toEqual([18.22, 42.51]);
+    const from = new Date('2026-12-10T17:00:00Z');
+    const a = nextAlert(p, from)!.at.getTime();
+    const b = nextAlert({ ...p, prayer: { ...p.prayer, lat: exact.lat, lng: exact.lng } }, from)!.at.getTime();
+    expect(Math.abs(a - b)).toBeLessThanOrEqual(60_000);
+  });
+
+  it('يرفض مفتاح جهاز ليس على المنحنى', async () => {
+    const kp = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
+    expect(await validDeviceKey(b64u((await crypto.subtle.exportKey('raw', kp.publicKey)) as ArrayBuffer))).toBe(true);
+    expect(await validDeviceKey(b64u(new Uint8Array(65).fill(4)))).toBe(false);
   });
 
   it('يحسب التنبيه القادم: بعد عشاء أبها يأتي فجر اليوم التالي', () => {

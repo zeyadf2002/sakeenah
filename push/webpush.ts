@@ -57,6 +57,16 @@ export async function vapidAuthorization(endpoint: string, keys: VapidKeys, subj
   return `vapid t=${header}.${body}.${b64u(sig)}, k=${keys.publicKey}`;
 }
 
+/** مفتاح الجهاز نقطة حقيقية على المنحنى P-256؟ غير ذلك يُرفض عند التسجيل بدل أن يفشل كل إرسال إليه. */
+export async function validDeviceKey(p256dh: string): Promise<boolean> {
+  try {
+    await crypto.subtle.importKey('raw', fromB64u(p256dh), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function hkdf(salt: Uint8Array<ArrayBuffer>, ikm: Uint8Array<ArrayBuffer>, info: Uint8Array<ArrayBuffer>, length: number) {
   const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
   return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, length * 8));
@@ -106,6 +116,9 @@ export async function sendPushDetailed(sub: PushSubscriptionJSON, payload: unkno
       'Content-Type': 'application/octet-stream',
     },
     body,
+    // خدمات الإشعارات لا تحوّل الطلب؛ ولا ننتظر خدمة معلّقة حتى لا يتأخر الأذان عن بقية الأجهزة
+    redirect: 'manual',
+    signal: AbortSignal.timeout(10_000),
   });
   const reason = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 200);
   return { status: res.status, reason };

@@ -3,7 +3,7 @@
 // (push/worker.ts على Cloudflare)، ويرسل الخادم الإشعار عند دخول الوقت ولو كان التطبيق مغلقاً.
 import type { AlertSettings } from './alerts';
 import { isNative } from './native';
-import type { PrayerConfig } from './prayer';
+import { coarse, type PrayerConfig } from './prayer';
 
 /** عنوان خادم الإشعارات. يُضبط في ملف .env.production (VITE_PUSH_URL) بعد نشر الخادم. */
 export const PUSH_URL = ((import.meta.env.VITE_PUSH_URL as string | undefined) ?? '').replace(/\/+$/, '');
@@ -13,6 +13,9 @@ export interface PushPrefs {
   alerts: AlertSettings;
   place: string;
 }
+
+/** ما يُرسل للخادم: الموقع مقرّب إلى نحو كيلومتر، ولا يغادر الجهازَ الموقعُ الدقيق */
+export const outgoing = (p: PushPrefs): PushPrefs => ({ ...p, prayer: { ...p.prayer, lat: coarse(p.prayer.lat), lng: coarse(p.prayer.lng) } });
 
 const nav = typeof navigator !== 'undefined' ? navigator : undefined;
 
@@ -188,7 +191,7 @@ export async function enablePush(prefs: PushPrefs, onWaiting?: () => void): Prom
   }
   active = true; // صار للجهاز اشتراك؛ إن فشل إبلاغ الخادم الآن يعاد عند فتح التطبيق القادم (syncPush)
   try {
-    const r = await post('/subscribe', { subscription: sub!.toJSON(), ...prefs });
+    const r = await post('/subscribe', { subscription: sub!.toJSON(), ...outgoing(prefs) });
     return { state: 'on', next: (r.next as string | null) ?? null };
   } catch {
     throw new PushError('server');
@@ -201,7 +204,7 @@ export async function syncPush(prefs: PushPrefs): Promise<void> {
   const sub = await (await registration(3000))?.pushManager.getSubscription();
   active = !!sub;
   if (!sub) return;
-  if (prefs.alerts.enabled) await post('/subscribe', { subscription: sub.toJSON(), ...prefs });
+  if (prefs.alerts.enabled) await post('/subscribe', { subscription: sub.toJSON(), ...outgoing(prefs) });
   else await post('/unsubscribe', { subscription: sub.toJSON() });
 }
 

@@ -9,16 +9,25 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { isObj, nextAlert, parsePrefs, parseSubscription, payloadFor, pushMessage, type AlertPayload, type Prefs } from './prefs';
-import { generateVapidKeys, sendPush, sendPushDetailed, type PushSubscriptionJSON, type VapidKeys } from './webpush';
+import { concat, generateVapidKeys, sendPush, sendPushDetailed, validDeviceKey, type PushSubscriptionJSON, type VapidKeys } from './webpush';
 
 interface Env {
   HUB: DurableObjectNamespace<Hub>;
+  /** حد الطلبات لكل عنوان IP (wrangler.jsonc ← ratelimits) */
+  LIMIT?: RateLimit;
 }
 
 /** جهة الاتصال في توقيع VAPID: صفحة الدعم في موقع سكينة */
 const SUBJECT = 'https://sakeenahapp.net/support.html';
 /** تنبيه تأخر إرساله أكثر من هذا لا يُرسل (مثلاً بعد توقف الخادم) */
 const STALE_MS = 15 * 60_000;
+/** أكبر حجم لطلب واحد بالبايت؛ الطلب الحقيقي أقل من 2 كيلوبايت */
+const MAX_BODY = 8192;
+/** سقف عدد الأجهزة، حتى لا يملأ أحدٌ قاعدة البيانات باشتراكات وهمية */
+const MAX_SUBS = 20_000;
+/** كم جهازاً يُرسل له في الدفعة الواحدة: الخطة المجانية تحدّ عدد الطلبات الخارجية في كل تشغيل */
+const BATCH = 35;
+const TEST_BATCH = 10;
 
 type Row = {
   endpoint: string;
@@ -75,7 +84,21 @@ export class Hub extends DurableObject<Env> {
     return (await this.keys()).publicKey;
   }
 
-  async subscribe(sub: PushSubscriptionJSON, prefs: Prefs): Promise<{ next: string | null }> {
+  /**
+   * هل الطلب من الجهاز صاحب الاشتراك؟ السر `auth` لا يعرفه إلا متصفحه، فمعرفة العنوان وحده لا تكفي
+   * لتغيير إعدادات جهاز آخر أو حذفه أو معرفة مواعيده.
+   */
+  private owner(sub: PushSubscriptionJSON): 'yes' | 'no' | 'new' {
+    const row = this.sql.exec<{ sub: string }>('SELECT sub FROM subs WHERE endpoint = ?', sub.endpoint).toArray()[0];
+    if (!row) return 'new';
+    const { keys } = JSON.parse(row.sub) as PushSubscriptionJSON;
+    return keys.auth === sub.keys.auth && keys.p256dh === sub.keys.p256dh ? 'yes' : 'no';
+  }
+
+  async subscribe(sub: PushSubscriptionJSON, prefs: Prefs): Promise<{ next: string | null } | { denied: 403 | 503 }> {
+    const who = this.owner(sub);
+    if (who === 'no') return { denied: 403 };
+    if (who === 'new' && this.sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM subs').one().n >= MAX_SUBS) return { denied: 503 };
     const next = nextAlert(prefs, new Date());
     this.sql.exec(
       `INSERT INTO subs (endpoint, sub, prefs, next_at, next, updated) VALUES (?, ?, ?, ?, ?, ?)
@@ -86,15 +109,20 @@ export class Hub extends DurableObject<Env> {
     return { next: next ? next.at.toISOString() : null };
   }
 
-  async unsubscribe(endpoint: string): Promise<void> {
-    this.sql.exec('DELETE FROM subs WHERE endpoint = ?', endpoint);
+  async unsubscribe(sub: PushSubscriptionJSON): Promise<boolean> {
+    if (this.owner(sub) === 'no') return false;
+    this.sql.exec('DELETE FROM subs WHERE endpoint = ?', sub.endpoint);
+    this.sql.exec('DELETE FROM oneoff WHERE endpoint = ?', sub.endpoint);
     await this.reschedule();
+    return true;
   }
 
   /** إشعار تجريبي لجهاز مسجّل: فوري، أو بعد `delay` ثانية من طريق الأذان نفسه ليجرّبه المستخدم والتطبيق مقفل */
-  async test(endpoint: string, delay = 0): Promise<{ status: number; next?: string | null; at?: string; lastAt?: string | null; lastStatus?: number | null }> {
+  async test(sub: PushSubscriptionJSON, delay = 0): Promise<{ status: number; next?: string | null; at?: string; lastAt?: string | null; lastStatus?: number | null }> {
+    const { endpoint } = sub;
     const row = this.sql.exec<Row & { last_at: number | null; last_status: number | null }>('SELECT * FROM subs WHERE endpoint = ?', endpoint).toArray()[0];
-    if (!row) return { status: 404 };
+    // غريب يعرف العنوان فقط يرى الرد نفسه كأن الجهاز غير مسجّل
+    if (!row || this.owner(sub) !== 'yes') return { status: 404 };
     // آخر تنبيه أذان أُرسل لهذا الجهاز ورد خدمة الإشعارات عليه، قبل أن يكتب فوقه هذا التجريبي
     const last = { lastAt: row.last_at ? new Date(row.last_at).toISOString() : null, lastStatus: row.last_status ?? null };
     if (delay > 0) {
@@ -125,11 +153,13 @@ export class Hub extends DurableObject<Env> {
 
   async alarm() {
     const now = Date.now();
-    const due = this.sql.exec<Row>('SELECT * FROM subs WHERE next_at <= ?', now + 1000).toArray();
+    const due = this.sql.exec<Row>('SELECT * FROM subs WHERE next_at <= ? ORDER BY next_at LIMIT ?', now + 1000, BATCH).toArray();
     const tests = this.sql.exec<{ endpoint: string; sub: string }>(
-      'SELECT o.endpoint, s.sub FROM oneoff o JOIN subs s ON s.endpoint = o.endpoint WHERE o.at <= ?', now + 1000,
+      'SELECT o.endpoint, s.sub FROM oneoff o JOIN subs s ON s.endpoint = o.endpoint WHERE o.at <= ? ORDER BY o.at LIMIT ?', now + 1000, TEST_BATCH,
     ).toArray();
-    this.sql.exec('DELETE FROM oneoff WHERE at <= ?', now + 1000);
+    for (const t of tests) this.sql.exec('DELETE FROM oneoff WHERE endpoint = ?', t.endpoint);
+    // تجارب لأجهزة أُلغي اشتراكها
+    this.sql.exec('DELETE FROM oneoff WHERE endpoint NOT IN (SELECT endpoint FROM subs)');
     const keys = due.length || tests.length ? await this.keys() : null;
     await Promise.all(
       tests.map(async (t) => {
@@ -142,27 +172,33 @@ export class Hub extends DurableObject<Env> {
     let skipped = 0;
     await Promise.all(
       due.map(async (row) => {
-        const at = row.next_at!;
-        let gone = false;
-        if (row.next && now - at < STALE_MS) {
-          const status = await deliver(JSON.parse(row.sub), JSON.parse(row.next), keys!);
-          statuses.push(status);
-          gone = status === 404 || status === 410;
-          this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), row.endpoint);
-        } else skipped++;
-        if (gone) {
-          this.sql.exec('DELETE FROM subs WHERE endpoint = ?', row.endpoint);
-          return;
+        try {
+          const at = row.next_at!;
+          let gone = false;
+          if (row.next && now - at < STALE_MS) {
+            const status = await deliver(JSON.parse(row.sub), JSON.parse(row.next), keys!);
+            statuses.push(status);
+            gone = status === 404 || status === 410;
+            this.sql.exec('UPDATE subs SET last_status = ?, last_at = ? WHERE endpoint = ?', status, Date.now(), row.endpoint);
+          } else skipped++;
+          if (gone) {
+            this.sql.exec('DELETE FROM subs WHERE endpoint = ?', row.endpoint);
+            return;
+          }
+          // التنبيه التالي بعد هذا (أو بعد الآن إن كان الخادم متأخراً). نقرأ الإعدادات من جديد لأن الجهاز
+          // قد يكون أرسل إعدادات جديدة أثناء الإرسال، ولا نكتب فوقها إن كان قد ضبط موعده التالي بنفسه.
+          const cur = this.sql.exec<{ prefs: string; next_at: number | null }>('SELECT prefs, next_at FROM subs WHERE endpoint = ?', row.endpoint).toArray()[0];
+          if (!cur || cur.next_at !== at) return;
+          const next = nextAlert(JSON.parse(cur.prefs) as Prefs, new Date(Math.max(at, now - STALE_MS) + 1000));
+          this.sql.exec(
+            'UPDATE subs SET next_at = ?, next = ? WHERE endpoint = ?',
+            next ? next.at.getTime() : null, next ? JSON.stringify(payloadFor(next)) : null, row.endpoint,
+          );
+        } catch (e) {
+          // خطأ في جهاز واحد لا يوقف الأذان عن البقية: نؤجله ساعة ثم نحسب موعده من جديد
+          console.log('row error', String(e));
+          this.sql.exec('UPDATE subs SET next_at = ?, next = NULL WHERE endpoint = ? AND next_at = ?', now + 3600_000, row.endpoint, row.next_at);
         }
-        // التنبيه التالي بعد هذا (أو بعد الآن إن كان الخادم متأخراً). نقرأ الإعدادات من جديد لأن الجهاز
-        // قد يكون أرسل إعدادات جديدة أثناء الإرسال، ولا نكتب فوقها إن كان قد ضبط موعده التالي بنفسه.
-        const cur = this.sql.exec<{ prefs: string; next_at: number | null }>('SELECT prefs, next_at FROM subs WHERE endpoint = ?', row.endpoint).toArray()[0];
-        if (!cur || cur.next_at !== at) return;
-        const next = nextAlert(JSON.parse(cur.prefs) as Prefs, new Date(Math.max(at, now - STALE_MS) + 1000));
-        this.sql.exec(
-          'UPDATE subs SET next_at = ?, next = ? WHERE endpoint = ?',
-          next ? next.at.getTime() : null, next ? JSON.stringify(payloadFor(next)) : null, row.endpoint,
-        );
       }),
     );
     if (due.length) {
@@ -198,6 +234,26 @@ async function deliver(sub: PushSubscriptionJSON, payload: AlertPayload, keys: V
 
 // ——— الواجهة التي يكلّمها التطبيق ———
 
+/** يقرأ الطلب ويتوقف فور تجاوز الحد، بدل تحميل ملف ضخم كله في الذاكرة ثم رفضه. يعيد null إن تجاوزه. */
+async function readBody(req: Request): Promise<string | null> {
+  if (Number(req.headers.get('Content-Length') ?? 0) > MAX_BODY) return null;
+  if (!req.body) return '';
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  return new TextDecoder().decode(concat(...parts));
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -211,8 +267,11 @@ export default {
     }
     if (req.method !== 'POST') return json({ error: 'method' }, 405);
 
-    const text = await req.text();
-    if (text.length > 8192) return json({ error: 'too large' }, 413);
+    const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown';
+    if (env.LIMIT && !(await env.LIMIT.limit({ key: ip })).success) return json({ error: 'too many requests' }, 429);
+
+    const text = await readBody(req);
+    if (text === null) return json({ error: 'too large' }, 413);
     let body: unknown;
     try {
       body = JSON.parse(text);
@@ -220,25 +279,27 @@ export default {
       return json({ error: 'bad json' }, 400);
     }
     const sub = parseSubscription(isObj(body) ? body.subscription : null);
-    if (!sub) return json({ error: 'bad subscription' }, 400);
+    if (!sub || !(await validDeviceKey(sub.keys.p256dh))) return json({ error: 'bad subscription' }, 400);
 
     switch (pathname) {
       case '/subscribe': {
         const prefs = parsePrefs(body);
         if (!prefs) return json({ error: 'bad prefs' }, 400);
         if (!prefs.alerts.enabled) {
-          await hub.unsubscribe(sub.endpoint);
+          if (!(await hub.unsubscribe(sub))) return json({ error: 'forbidden' }, 403);
           return json({ ok: true, next: null });
         }
-        return json({ ok: true, ...(await hub.subscribe(sub, prefs)) });
+        const r = await hub.subscribe(sub, prefs);
+        if ('denied' in r) return json({ error: r.denied === 403 ? 'forbidden' : 'full' }, r.denied);
+        return json({ ok: true, next: r.next });
       }
       case '/unsubscribe':
-        await hub.unsubscribe(sub.endpoint);
+        if (!(await hub.unsubscribe(sub))) return json({ error: 'forbidden' }, 403);
         return json({ ok: true });
       case '/test':
       {
         const d = isObj(body) && typeof body.delay === 'number' && Number.isFinite(body.delay) ? Math.round(body.delay) : 0;
-        return json(await hub.test(sub.endpoint, Math.min(Math.max(d, 0), 600)));
+        return json(await hub.test(sub, Math.min(Math.max(d, 0), 600)));
       }
       default:
         return json({ error: 'not found' }, 404);

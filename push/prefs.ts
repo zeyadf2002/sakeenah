@@ -1,6 +1,6 @@
 // التحقق مما يرسله التطبيق، وحساب التنبيه القادم لكل مشترك. منطق خالص يُختبر في tests/push.test.ts.
 import { planAlerts, type AlertSettings, type PlannedAlert } from '../src/lib/alerts';
-import { METHODS, type PrayerConfig } from '../src/lib/prayer';
+import { coarse, METHODS, type PrayerConfig } from '../src/lib/prayer';
 import { fromB64u, type PushSubscriptionJSON } from './webpush';
 
 export interface Prefs {
@@ -48,12 +48,27 @@ const isNum = (v: unknown, min: number, max: number): v is number => typeof v ==
 const FARD = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
 const KEYS = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const;
 
+/**
+ * خدمات الإشعارات التي تعطيها المتصفحات فعلاً: آبل، وجوجل (كروم وأندرويد)، وموزيلا، ومايكروسوفت.
+ * أي عنوان آخر يُرفض، وإلا استطاع أي شخص أن يجعل خادمنا يرسل طلبات إلى موقع يختاره هو.
+ */
+const PUSH_HOSTS = [/^([a-z0-9-]+\.)*push\.apple\.com$/, /^(fcm|android)\.googleapis\.com$/, /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/, /^([a-z0-9-]+\.)+notify\.windows\.com$/];
+
+export function isPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === 'https:' && !u.port && !u.username && !u.password && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 export function parseSubscription(v: unknown): PushSubscriptionJSON | null {
   if (!isObj(v) || typeof v.endpoint !== 'string' || v.endpoint.length > 1024 || !isObj(v.keys)) return null;
   const { p256dh, auth } = v.keys;
   if (typeof p256dh !== 'string' || typeof auth !== 'string' || p256dh.length > 200 || auth.length > 100) return null;
   try {
-    if (new URL(v.endpoint).protocol !== 'https:') return null;
+    if (!isPushEndpoint(v.endpoint)) return null;
     // مفتاح الجهاز نقطة على المنحنى P-256 (65 بايت) وسرّه 16 بايت
     if (fromB64u(p256dh).length !== 65 || fromB64u(auth).length !== 16) return null;
   } catch {
@@ -89,7 +104,7 @@ export function parsePrefs(v: unknown): Prefs | null {
   }
   const place = typeof v.place === 'string' ? v.place.slice(0, 80) : '';
   return {
-    prayer: { lat: p.lat, lng: p.lng, tz: p.tz, method: p.method as PrayerConfig['method'], madhab: p.madhab, adjust },
+    prayer: { lat: coarse(p.lat), lng: coarse(p.lng), tz: p.tz, method: p.method as PrayerConfig['method'], madhab: p.madhab, adjust },
     alerts,
     place,
   };
