@@ -4,36 +4,38 @@ import { shareOrCopy } from '../components/Toast';
 import { useData, type AdhkarData } from '../lib/data';
 import { arNum, deviceTimeZone, ymdKey } from '../lib/format';
 import { useNow } from '../lib/hooks';
-import { adhkarDay, adhkarPeriod, schedule } from '../lib/prayer';
-import { useSettings } from '../lib/settings';
+import { ADHKAR_TITLES, adhkarDay, adhkarPeriod, schedule, type AdhkarPeriod } from '../lib/prayer';
+import { useDisplayConfig, useSettings } from '../lib/settings';
 import { useStored } from '../lib/storage';
 
-type Period = 'morning' | 'evening' | 'sleep';
-const TITLES: Record<Period, string> = { morning: 'أذكار الصباح', evening: 'أذكار المساء', sleep: 'أذكار النوم' };
-const TABS: [Period, string][] = [
+const TABS: [AdhkarPeriod, string][] = [
   ['morning', 'الصباح'],
   ['evening', 'المساء'],
   ['sleep', 'النوم'],
 ];
+const HOLD_MS = 10 * 60_000;
 
 export function AdhkarScreen() {
   const { data, error } = useData<AdhkarData>('adhkar.json');
-  const { prayerConfig, settings } = useSettings();
+  const { settings } = useSettings();
+  const { config } = useDisplayConfig();
   const now = useNow(60_000);
-  const sched = useMemo(() => (prayerConfig ? schedule(prayerConfig, now) : null), [prayerConfig, now]);
+  const sched = useMemo(() => (config ? schedule(config, now) : null), [config, now]);
   const auto = adhkarPeriod(sched, now);
-  const [chosen, setChosen] = useState<Period | null>(null);
-  const period = chosen ?? auto;
+  const [chosen, setChosen] = useState<AdhkarPeriod | null>(null);
+  // لا يتبدّل القسم على القارئ وسط أذكاره إذا دخل وقت القسم التالي: يثبت عند فتح الصفحة ومع كل ضغطة، ثم يتبع الوقت بعد عشر دقائق
+  const [held, setHeld] = useState(() => ({ period: auto, until: now.getTime() + HOLD_MS }));
+  const period = chosen ?? (now.getTime() < held.until ? held.period : auto);
 
   // العدّاد يبدأ من جديد كل يوم، ولكل من الصباح والمساء والنوم عدّاده (والمساء والنوم يمتدان إلى الفجر)
-  const day = ymdKey(adhkarDay(period, sched, prayerConfig?.tz ?? deviceTimeZone(), now));
+  const day = ymdKey(adhkarDay(period, sched, config?.tz ?? deviceTimeZone(), now));
   const [counts, setCounts] = useStored<Record<number, number>>(`adhkar:${day}:${period}`, {});
 
-  // الصباح أو المساء يظهر تلقائياً حسب الوقت، والنوم يختاره القارئ عند نومه
   const items = data?.[period] ?? [];
   const doneCount = items.filter((it) => (counts[it.id] ?? 0) >= it.repeat).length;
 
   const tap = (id: number, repeat: number) => {
+    setHeld({ period, until: Date.now() + HOLD_MS });
     setCounts((c) => {
       const cur = c[id] ?? 0;
       if (cur >= repeat) return c;
@@ -45,7 +47,7 @@ export function AdhkarScreen() {
   return (
     <div className="screen" style={{ '--scale': settings.textScale } as CSSProperties}>
       <header className="page-head">
-        <h1>{TITLES[period]}</h1>
+        <h1>{ADHKAR_TITLES[period]}</h1>
         <div className="segmented" role="tablist" aria-label="الوقت">
           {TABS.map(([p, label]) => (
             <button key={p} role="tab" aria-selected={period === p} onClick={() => setChosen(p)}>

@@ -151,23 +151,31 @@ describe('وقت الأذكار', () => {
     return [p, adhkarDay(p, s, riyadh.tz, now)];
   };
 
-  it('الصباح من الفجر إلى العصر، والمساء من العصر إلى الفجر', () => {
+  it('الصباح من الفجر إلى العصر، والمساء من العصر إلى العشاء، والنوم من العشاء إلى الفجر', () => {
     expect(check(at(3))).toEqual(['morning', { y: 2026, m: 11, d: 27 }]); // 6 صباحاً في الرياض
     expect(check(at(13))).toEqual(['evening', { y: 2026, m: 11, d: 27 }]); // 4 عصراً
+    expect(check(at(19))).toEqual(['sleep', { y: 2026, m: 11, d: 27 }]); // 10 ليلاً
   });
 
-  it('بعد منتصف الليل وقبل الفجر يكمل عدّاد مساء الأمس', () => {
-    expect(check(at(22, 26))).toEqual(['evening', { y: 2026, m: 11, d: 26 }]); // 1 بعد منتصف الليل في الرياض
-    expect(adhkarDay('sleep', schedule(riyadh, at(22, 26)), riyadh.tz, at(22, 26))).toEqual({ y: 2026, m: 11, d: 26 });
+  it('يتبدّل عند دخول وقت الصلاة بالضبط', () => {
+    const { fajr, asr, isha } = timesForDay(riyadh, { y: 2026, m: 11, d: 27 });
+    const around = [fajr, asr, isha].flatMap((d) => [d.getTime() - 1000, d.getTime()]);
+    expect(around.map((t) => check(new Date(t))[0])).toEqual(['sleep', 'morning', 'morning', 'evening', 'evening', 'sleep']);
+  });
+
+  it('بعد منتصف الليل وقبل الفجر تبقى أذكار النوم، والعدّاد يكمل ليلة الأمس', () => {
+    expect(check(at(22, 26))).toEqual(['sleep', { y: 2026, m: 11, d: 26 }]); // 1 بعد منتصف الليل في الرياض
+    expect(adhkarDay('evening', schedule(riyadh, at(22, 26)), riyadh.tz, at(22, 26))).toEqual({ y: 2026, m: 11, d: 26 });
     expect(adhkarDay('morning', schedule(riyadh, at(22, 26)), riyadh.tz, at(22, 26))).toEqual({ y: 2026, m: 11, d: 27 });
   });
 
-  it('بدون موقع: الفجر الساعة 4 بتوقيت الجهاز', () => {
+  it('بدون موقع: الفجر الساعة 4 والعصر 3 والعشاء 8 بتوقيت الجهاز', () => {
     const tz = deviceTimeZone();
-    const night = new Date(2026, 10, 27, 1, 0);
-    expect(adhkarPeriod(null, night)).toBe('evening');
-    expect(adhkarDay('evening', null, tz, night)).toEqual({ y: 2026, m: 11, d: 26 });
-    expect(adhkarDay('evening', null, tz, new Date(2026, 10, 27, 20, 0))).toEqual({ y: 2026, m: 11, d: 27 });
+    const local = (h: number, m = 0) => new Date(2026, 10, 27, h, m);
+    const periods = [local(1), local(4), local(14, 59), local(15), local(19, 59), local(20)].map((d) => adhkarPeriod(null, d));
+    expect(periods).toEqual(['sleep', 'morning', 'morning', 'evening', 'evening', 'sleep']);
+    expect(adhkarDay('sleep', null, tz, local(1))).toEqual({ y: 2026, m: 11, d: 26 });
+    expect(adhkarDay('sleep', null, tz, local(20))).toEqual({ y: 2026, m: 11, d: 27 });
   });
 });
 

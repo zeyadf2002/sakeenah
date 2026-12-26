@@ -3,25 +3,18 @@ import { IconAdhkar, IconChevron, IconPin, IconPrayer, IconQuran, IconSettings }
 import { CityPicker, LocationSetup } from '../components/LocationSetup';
 import type { City } from '../lib/cities';
 import { useData, type SurahMeta } from '../lib/data';
-import { provisionalCity } from '../lib/defaultCity';
 import { arNum, fmtCountdown, fmtHijri, fmtTime, fmtWeekdayDate } from '../lib/format';
 import { cityToLocation, locateMe, useNow } from '../lib/hooks';
 import { PLAY_URL } from '../lib/links';
 import { isNative } from '../lib/native';
-import { adhkarPeriod, defaultMadhabFor, defaultMethodFor, isKahfTime, METHODS, PRAYER_KEYS, prayerLabel, schedule, type PrayerConfig, type Schedule } from '../lib/prayer';
+import { ADHKAR_TITLES, adhkarPeriod, isKahfTime, METHODS, PRAYER_KEYS, prayerLabel, schedule, type Schedule } from '../lib/prayer';
 import { go } from '../lib/router';
-import { useSettings } from '../lib/settings';
+import { useDisplayConfig, useSettings } from '../lib/settings';
 import { readStored } from '../lib/storage';
 
 export function PrayerScreen() {
-  const { settings, prayerConfig: savedConfig } = useSettings();
-  // زائر الموقع الجديد يرى المواقيت فوراً لمدينة مؤقتة. تطبيق الجوال يبقى كما هو لأن التنبيهات تعتمد على الموقع.
-  const provisional = useMemo(() => (settings.location || isNative ? null : provisionalCity()), [settings.location]);
-  const prayerConfig = useMemo<PrayerConfig | null>(() => {
-    if (savedConfig || !provisional) return savedConfig;
-    const { lat, lng, tz, country } = provisional.city;
-    return { lat, lng, tz, method: settings.method ?? defaultMethodFor(country), madhab: settings.madhab ?? defaultMadhabFor(country), adjust: settings.adjust };
-  }, [savedConfig, provisional, settings.method, settings.madhab, settings.adjust]);
+  const { settings } = useSettings();
+  const { config: prayerConfig, provisional } = useDisplayConfig();
   const place = settings.location?.name ?? provisional?.city.name;
   const now = useNow(1000);
   const s = useMemo(() => (prayerConfig ? schedule(prayerConfig, now) : null), [prayerConfig, now]);
@@ -186,7 +179,7 @@ function NextSteps({ s, now, tz }: { s: Schedule; now: Date; tz: string }) {
       <button className="step" onClick={() => go('/adhkar')}>
         <IconAdhkar />
         <span className="step__text">
-          <span className="step__title">{period === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}</span>
+          <span className="step__title">{ADHKAR_TITLES[period]}</span>
           <span className="step__sub">مع عدّاد لكل ذكر</span>
         </span>
         <IconChevron />
