@@ -138,6 +138,41 @@ describe('الأذكار والأحاديث', () => {
     });
   });
 
+  describe('أذكار النوم من حصن المسلم', () => {
+    const { sleep } = read<AdhkarData>('public/data/adhkar.json');
+    const plain = (id: number) => normalizeArabic(sleep.find((x) => x.id === id)!.text);
+    const ayah = (s: number, a: number) => normalizeArabic(surahs[s - 1].ayahs[a - 1].t);
+
+    it('كل أذكار الباب بترتيبها، والتسبيح ثلاثة عدّادات', () => {
+      expect(sleep.map((x) => x.id)).toEqual([99, 100, 101, 102, 103, 104, 105, 1061, 1062, 1063, 107, 108, 109, 110, 111]);
+      expect(sleep.filter((x) => x.repeat > 1).map((x) => [x.id, x.repeat])).toEqual([[99, 3], [1061, 33], [1062, 33], [1063, 34]]);
+    });
+
+    it('بلا علامات زائدة من المصدر', () => {
+      for (const x of sleep) {
+        expect(x.text, `${x.id}`).not.toMatch(/\(\(|\)\)|ـ|\s[،.ً-ْ]|\s{2}/);
+        expect(x.text).toBe(x.text.trim());
+      }
+      expect(sleep.filter((x) => x.text.includes('[')).map((x) => x.id)).toEqual([99]); // صفة النفث والمسح
+    });
+
+    it('الآيات مطابقة للمصحف', () => {
+      // حصن المسلم بالرسم الإملائي والمصحف بالعثماني (السموات/السموت)، فنقارن الحروف دون حروف المد والهمزة
+      const squash = (t: string) => t.replace(/[^ء-ي]|[اويىءئؤ]/g, '');
+      expect(squash(plain(100))).toBe(squash(ayah(2, 255)));
+      expect(squash(plain(101))).toBe(squash(ayah(2, 285) + ayah(2, 286)));
+      for (const s of [112, 113, 114]) expect(squash(plain(99))).toContain(squash(surahs[s - 1].ayahs.map((a) => normalizeArabic(a.t)).join('')));
+    });
+
+    it('ما رواه البخاري في كتاب الدعوات بلفظه', () => {
+      const duas = read<DuasData>('public/data/bukhari-duas.json').items;
+      const squash = (t: string) => normalizeArabic(t).replace(/[^ء-ي]/g, '');
+      for (const [id, n] of [[105, 6324], [111, 6313]]) {
+        expect(squash(duas.find((h) => h.n === n)!.text), `${id}`).toContain(squash(sleep.find((x) => x.id === id)!.text));
+      }
+    });
+  });
+
   it('كتاب الدعوات من صحيح البخاري بأرقامه', () => {
     const d = read<DuasData>('public/data/bukhari-duas.json');
     expect(d.items).toHaveLength(106);

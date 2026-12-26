@@ -23,7 +23,7 @@ const TITLES: Record<Route['tab'], string> = {
   prayer: 'مواقيت الصلاة',
   quran: 'القرآن الكريم',
   qibla: 'اتجاه القبلة',
-  adhkar: 'أذكار الصباح والمساء',
+  adhkar: 'أذكار الصباح والمساء والنوم',
   duas: 'أدعية من صحيح البخاري',
   settings: 'الإعدادات',
 };

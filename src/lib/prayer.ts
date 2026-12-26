@@ -177,13 +177,13 @@ export function adhkarPeriod(s: Schedule | null, now: Date = new Date()): 'morni
 }
 
 /**
- * يوم عدّاد الأذكار: المساء يمتد إلى الفجر، فما بعد منتصف الليل وقبل الفجر يُحسب من مساء الأمس.
+ * يوم عدّاد الأذكار: المساء والنوم يمتدان إلى الفجر، فما بعد منتصف الليل وقبل الفجر يُحسب من ليلة الأمس.
  * بدون موقع نعدّ الفجر الساعة 4 كما في adhkarPeriod.
  */
-export function adhkarDay(period: 'morning' | 'evening', s: Schedule | null, tz: string, now: Date = new Date()) {
+export function adhkarDay(period: 'morning' | 'evening' | 'sleep', s: Schedule | null, tz: string, now: Date = new Date()) {
   const today = ymdIn(tz, now);
   const beforeFajr = s ? now.getTime() < s.today.fajr.getTime() : now.getHours() < 4;
-  return period === 'evening' && beforeFajr ? addDays(today, -1) : today;
+  return period !== 'morning' && beforeFajr ? addDays(today, -1) : today;
 }
 
 /** وقت سورة الكهف: من مغرب الخميس (ليلة الجمعة) إلى مغرب الجمعة. */

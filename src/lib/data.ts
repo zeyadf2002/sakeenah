@@ -81,6 +81,7 @@ export interface AdhkarData {
   sourceUrl: string;
   morning: Dhikr[];
   evening: Dhikr[];
+  sleep: Dhikr[];
 }
 export interface DuasData {
   title: string;
