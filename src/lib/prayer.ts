@@ -169,18 +169,29 @@ export function schedule(cfg: PrayerConfig, now: Date = new Date()): Schedule {
   return { today, tomorrow, next, current, period, isFriday: weekdayIn(now, cfg.tz) === 5, sunProgress };
 }
 
-/** وقت الأذكار: الصباح من الفجر إلى العصر، والمساء من العصر إلى الفجر. */
-export function adhkarPeriod(s: Schedule | null, now: Date = new Date()): 'morning' | 'evening' {
-  if (!s) return now.getHours() >= 4 && now.getHours() < 15 ? 'morning' : 'evening';
+export type AdhkarPeriod = 'morning' | 'evening' | 'sleep';
+export const ADHKAR_TITLES: Record<AdhkarPeriod, string> = { morning: 'أذكار الصباح', evening: 'أذكار المساء', sleep: 'أذكار النوم' };
+
+/**
+ * وقت الأذكار: الصباح من الفجر إلى العصر، والمساء من العصر إلى العشاء، والنوم من العشاء إلى الفجر.
+ * انتهاء المساء بالعشاء من شرح رياض الصالحين لابن عثيمين (باب الذكر عند الصباح والمساء).
+ * بدون موقع نعدّ الفجر الساعة 4 والعصر 3 والعشاء 8.
+ */
+export function adhkarPeriod(s: Schedule | null, now: Date = new Date()): AdhkarPeriod {
+  if (!s) {
+    const h = now.getHours();
+    return h < 4 || h >= 20 ? 'sleep' : h < 15 ? 'morning' : 'evening';
+  }
   const t = now.getTime();
-  return t >= s.today.fajr.getTime() && t < s.today.asr.getTime() ? 'morning' : 'evening';
+  if (t < s.today.fajr.getTime() || t >= s.today.isha.getTime()) return 'sleep';
+  return t < s.today.asr.getTime() ? 'morning' : 'evening';
 }
 
 /**
  * يوم عدّاد الأذكار: المساء والنوم يمتدان إلى الفجر، فما بعد منتصف الليل وقبل الفجر يُحسب من ليلة الأمس.
  * بدون موقع نعدّ الفجر الساعة 4 كما في adhkarPeriod.
  */
-export function adhkarDay(period: 'morning' | 'evening' | 'sleep', s: Schedule | null, tz: string, now: Date = new Date()) {
+export function adhkarDay(period: AdhkarPeriod, s: Schedule | null, tz: string, now: Date = new Date()) {
   const today = ymdIn(tz, now);
   const beforeFajr = s ? now.getTime() < s.today.fajr.getTime() : now.getHours() < 4;
   return period !== 'morning' && beforeFajr ? addDays(today, -1) : today;

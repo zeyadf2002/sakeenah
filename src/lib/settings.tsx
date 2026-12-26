@@ -1,5 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { DEFAULT_ALERTS, type AlertSettings } from './alerts';
+import { provisionalCity } from './defaultCity';
+import { isNative } from './native';
 import { useStored } from './storage';
 import {
   defaultMadhabFor,
@@ -84,4 +86,19 @@ export function useSettings() {
   const ctx = useContext(SettingsContext);
   if (!ctx) throw new Error('useSettings خارج SettingsProvider');
   return ctx;
+}
+
+/**
+ * إعدادات الحساب للعرض: المحفوظة، أو لمدينة مؤقتة حتى يرى زائر الموقع الجديد المواقيت فوراً.
+ * تطبيق الجوال بلا مدينة مؤقتة لأن التنبيهات تعتمد على الموقع.
+ */
+export function useDisplayConfig() {
+  const { settings, prayerConfig } = useSettings();
+  const provisional = useMemo(() => (settings.location || isNative ? null : provisionalCity()), [settings.location]);
+  const config = useMemo<PrayerConfig | null>(() => {
+    if (prayerConfig || !provisional) return prayerConfig;
+    const { lat, lng, tz, country } = provisional.city;
+    return { lat, lng, tz, method: settings.method ?? defaultMethodFor(country), madhab: settings.madhab ?? defaultMadhabFor(country), adjust: settings.adjust };
+  }, [prayerConfig, provisional, settings.method, settings.madhab, settings.adjust]);
+  return { config, provisional };
 }
