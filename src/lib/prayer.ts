@@ -193,3 +193,9 @@ export function isKahfTime(s: Schedule, tz: string, now: Date = new Date()): boo
 }
 
 export const prayerLabel = (k: PrayerKey, isFriday: boolean) => (k === 'dhuhr' && isFriday ? 'الجمعة' : PRAYER_NAMES[k]);
+
+/**
+ * إحداثية مقرّبة إلى نحو كيلومتر، وهي كل ما يُرسل إلى خادم الإشعارات: تكفي لحساب المواقيت (الفرق نحو ثانية)
+ * ولا تكشف بيت المستخدم. الحساب على الجهاز نفسه يبقى بالموقع الدقيق.
+ */
+export const coarse = (deg: number) => Math.round(deg * 100) / 100;

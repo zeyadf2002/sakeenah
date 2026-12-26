@@ -46,5 +46,13 @@
     "vitest": "^5.1.2",
     "workbox-window": "^7.4.1",
     "wrangler": "^4.173.0"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.6"
+    },
+    "@capacitor/cli": {
+      "tar": "^8.2.1"
+    }
   }
 }
