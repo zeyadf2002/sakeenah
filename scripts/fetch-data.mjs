@@ -9,6 +9,8 @@ const SOURCES = [
   ['quran-uthmani.json', 'https://api.alquran.cloud/v1/quran/quran-uthmani'],
   // حصن المسلم - الموقع الرسمي: باب أذكار الصباح والمساء
   ['hisn-27.json', 'http://www.hisnmuslim.com/api/ar/27.json'],
+  // حصن المسلم: باب أذكار النوم
+  ['hisn-28.json', 'http://www.hisnmuslim.com/api/ar/28.json'],
   // صحيح البخاري - كتاب الدعوات (الكتاب 80، الأحاديث 6304-6411)
   ['bukhari-80.json', 'https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari/sections/80.json'],
 ];

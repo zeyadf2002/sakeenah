@@ -158,6 +158,7 @@ describe('وقت الأذكار', () => {
 
   it('بعد منتصف الليل وقبل الفجر يكمل عدّاد مساء الأمس', () => {
     expect(check(at(22, 26))).toEqual(['evening', { y: 2026, m: 11, d: 26 }]); // 1 بعد منتصف الليل في الرياض
+    expect(adhkarDay('sleep', schedule(riyadh, at(22, 26)), riyadh.tz, at(22, 26))).toEqual({ y: 2026, m: 11, d: 26 });
     expect(adhkarDay('morning', schedule(riyadh, at(22, 26)), riyadh.tz, at(22, 26))).toEqual({ y: 2026, m: 11, d: 27 });
   });
 
