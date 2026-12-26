@@ -8,8 +8,13 @@ import { adhkarDay, adhkarPeriod, schedule } from '../lib/prayer';
 import { useSettings } from '../lib/settings';
 import { useStored } from '../lib/storage';
 
-type Period = 'morning' | 'evening';
-const TITLES: Record<Period, string> = { morning: 'أذكار الصباح', evening: 'أذكار المساء' };
+type Period = 'morning' | 'evening' | 'sleep';
+const TITLES: Record<Period, string> = { morning: 'أذكار الصباح', evening: 'أذكار المساء', sleep: 'أذكار النوم' };
+const TABS: [Period, string][] = [
+  ['morning', 'الصباح'],
+  ['evening', 'المساء'],
+  ['sleep', 'النوم'],
+];
 
 export function AdhkarScreen() {
   const { data, error } = useData<AdhkarData>('adhkar.json');
@@ -20,11 +25,11 @@ export function AdhkarScreen() {
   const [chosen, setChosen] = useState<Period | null>(null);
   const period = chosen ?? auto;
 
-  // العدّاد يبدأ من جديد كل يوم، ولكل من الصباح والمساء عدّاده (والمساء يمتد إلى الفجر)
+  // العدّاد يبدأ من جديد كل يوم، ولكل من الصباح والمساء والنوم عدّاده (والمساء والنوم يمتدان إلى الفجر)
   const day = ymdKey(adhkarDay(period, sched, prayerConfig?.tz ?? deviceTimeZone(), now));
   const [counts, setCounts] = useStored<Record<number, number>>(`adhkar:${day}:${period}`, {});
 
-  // أذكار الوقت المختار بلفظه (أصبحنا في الصباح، وأمسينا في المساء)
+  // الصباح أو المساء يظهر تلقائياً حسب الوقت، والنوم يختاره القارئ عند نومه
   const items = data?.[period] ?? [];
   const doneCount = items.filter((it) => (counts[it.id] ?? 0) >= it.repeat).length;
 
@@ -42,9 +47,9 @@ export function AdhkarScreen() {
       <header className="page-head">
         <h1>{TITLES[period]}</h1>
         <div className="segmented" role="tablist" aria-label="الوقت">
-          {(['morning', 'evening'] as Period[]).map((p) => (
+          {TABS.map(([p, label]) => (
             <button key={p} role="tab" aria-selected={period === p} onClick={() => setChosen(p)}>
-              {p === 'morning' ? 'الصباح' : 'المساء'}
+              {label}
             </button>
           ))}
         </div>
